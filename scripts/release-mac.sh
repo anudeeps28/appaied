@@ -19,4 +19,6 @@ for dmg in dist/release/AppAIed-mac-*.dmg; do
   xcrun stapler staple "$dmg"
   spctl --assess --type open --context context:primary-signature --verbose "$dmg"
 done
+# What installed apps read to update themselves.
+cp dist/AppAIed-mac-arm64.zip dist/AppAIed-mac-x64.zip dist/latest-mac.yml dist/release/
 (cd dist/release && shasum -a 256 AppAIed-mac-*.dmg > SHA256SUMS.txt)

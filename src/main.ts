@@ -8,6 +8,7 @@ import { serve } from './ipc.ts';
 import { createJobs, LINKEDIN_LOGIN } from './jobs/index.ts';
 import { createProfile } from './profile/index.ts';
 import { createLog, type AppView, type Cipher } from './shared/index.ts';
+import { createUpdates } from './updates.ts';
 
 const HELP = {
   claude: 'https://code.claude.com/docs/en/quickstart',
@@ -78,10 +79,12 @@ function start(): void {
     ...(testDir ? { gapMs: 0 } : {}),
   });
 
+  const updates = createUpdates({ log, onReady: () => push() });
+
   const view = (): AppView => {
     const resume = profile.resume();
     return {
-      settings: profile.settings(), ai: ai.status(), chromeFound: browser.chromeFound(),
+      settings: profile.settings(), ai: ai.status(), chromeFound: browser.chromeFound(), update: updates.ready(),
       resume: resume && { name: resume.name, addedAt: resume.addedAt, summary: resume.summary },
       savedAnswers: profile.answers(), jobs: jobs.view(), applications: applications.list(), live: applications.live(),
     };
@@ -100,6 +103,9 @@ function start(): void {
   serve(() => window, {
     view: async () => view(),
     checkAi: async () => { await ai.check(); },
+    signInToAi: () => ai.signIn(),
+    installAi: () => ai.install(),
+    restartToUpdate: async () => updates.restart(),
     openHelp: topic => shell.openExternal(HELP[topic]),
     async chooseResume() {
       const testFile = testDir ? process.env.APPAIED_RESUME : undefined;
@@ -145,6 +151,7 @@ function start(): void {
   void ai.check();
   jobs.start();
   applications.start();
+  updates.start();
   powerMonitor.on('resume', () => { void ai.check(); });
   app.on('activate', () => { window ??= createWindow(); });
 

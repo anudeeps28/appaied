@@ -6,6 +6,7 @@ import './styles.css';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { AppView } from '../shared/index.ts';
+import { AiNotice } from './AiStep.tsx';
 import { AnswersScreen } from './AnswersScreen.tsx';
 import { api, onProblem } from './api.ts';
 import { ApplicationsScreen } from './ApplicationsScreen.tsx';
@@ -24,7 +25,7 @@ const NAV: [Exclude<Screen, 'setup'>, string, string][] = [
   ['applications', 'Applications', 'M4 6.500l1.500 1.500L8 5M4 13l1.500 1.500L8 11.500M4 19.500l1.500 1.500L8 18M12 6.500h8M12 13h8M12 19.500h8'],
   ['answers', 'My answers', 'M5 4h14v16H5zM9 9h6M9 13h6M9 17h3'],
 ];
-const AI_LINE = { ready: 'Claude Code connected', sign_in: 'Claude Code signed out', missing: 'Claude Code not found', limit: 'Claude plan limit reached', checking: 'Looking for Claude Code' };
+const AI_LINE = { ready: 'Claude Code connected', sign_in: 'Claude Code signed out', missing: 'Claude Code not found', signing_in: 'Waiting for your sign-in', installing: 'Installing Claude Code', outdated: 'Claude Code needs an update', broken: 'Claude Code isn’t starting', limit: 'Claude plan limit reached', checking: 'Looking for Claude Code' };
 
 function Report({ close }: { close: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -60,12 +61,6 @@ function Rail({ view, screen, go, report }: { view: AppView; screen: Screen; go:
   );
 }
 
-function AiNotice({ view }: { view: AppView }) {
-  const text = { sign_in: 'Claude Code is signed out. Open it, sign in, then check again.', missing: "I can't find Claude Code on this computer.", limit: "Your Claude plan's limit is reached. I'll carry on once it resets." }[view.ai.state as string];
-  if (!text) return null;
-  return <div className="notice" role="status" style={{ borderRadius: 0, borderWidth: '0 0 1px' }}><span>{text}</span><button className="plain" onClick={() => void api.checkAi()}>Check again</button></div>;
-}
-
 function App() {
   const [view, setView] = useState<AppView | null>(null);
   const [screen, setScreen] = useState<Screen>('inbox');
@@ -87,12 +82,14 @@ function App() {
   }, [problem]);
   if (!view) return <main className="page" role="status">Opening AppAIed…</main>;
   const toast = problem && <div className="notice toast" role="alert"><span className="grow">{problem}</span><button className="link" onClick={() => setProblem('')}>Close</button></div>;
-  if (!view.settings.setupDone || screen === 'setup') return <><SetupScreen view={view} done={() => setScreen('jobs')} />{toast}</>;
+  const update = view.update && <div className="notice" role="status" style={{ borderRadius: 0, borderWidth: '0 0 1px' }}><span>Version {view.update} is ready. It installs when you restart AppAIed.</span><button className="plain" onClick={() => void api.restartToUpdate()}>Restart now</button></div>;
+  if (!view.settings.setupDone || screen === 'setup') return <>{update}<SetupScreen view={view} done={() => setScreen('jobs')} />{toast}</>;
   return (
     <div className="app">
       <Rail view={view} screen={screen} go={setScreen} report={() => setReporting(true)} />
       <div className="grow" style={{ minWidth: 0 }}>
         {!online && <div className="notice" role="status" style={{ borderRadius: 0 }}>You're offline. Your answers are saved, and I'll carry on when you're back.</div>}
+        {update}
         <AiNotice view={view} />
         {screen === 'inbox' && <InboxScreen view={view} go={setScreen} />}
         {screen === 'jobs' && <JobsScreen view={view} go={setScreen} />}

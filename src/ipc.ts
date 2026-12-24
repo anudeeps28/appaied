@@ -15,7 +15,7 @@ type Calls = Omit<Api, 'onView' | 'onPicture'>;
 
 /** The shape of every call the screens may make. Anything else is refused. */
 const inputs: { [K in keyof Calls]: z.ZodType<Parameters<Calls[K]>> } = {
-  view: z.tuple([]), checkAi: z.tuple([]), openHelp: z.tuple([z.enum(['claude', 'connect_indeed', 'chrome'])]),
+  view: z.tuple([]), checkAi: z.tuple([]), signInToAi: z.tuple([]), installAi: z.tuple([]), restartToUpdate: z.tuple([]), openHelp: z.tuple([z.enum(['claude', 'connect_indeed', 'chrome'])]),
   chooseResume: z.tuple([]), openResume: z.tuple([]), changeSettings: z.tuple([settings]), signInTo: z.tuple([z.enum(['linkedin', 'indeed'])]),
   changeAnswer: z.tuple([id, z.object({ value: text.optional(), alwaysAsk: z.boolean().optional() }).strict()]), removeAnswer: z.tuple([id]),
   checkNow: z.tuple([]), search: z.tuple([z.string().trim().min(1).max(500)]), applyToLink: z.tuple([z.url({ protocol: /^https?$/ })]),

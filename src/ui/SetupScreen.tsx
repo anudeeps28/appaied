@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { AppView, Settings } from '../shared/index.ts';
+import { AiStep } from './AiStep.tsx';
 import { api } from './api.ts';
 import { Brand } from './Brand.tsx';
 
@@ -10,21 +11,6 @@ const HEADS: [string, string][] = [
   ['Add your resume', 'I read it once to fill in the basics. You can fix anything I get wrong.'],
   ['What are you looking for?', 'Plain words are fine. You can change this any time.'],
 ];
-
-function AiStep({ view }: { view: AppView }) {
-  const { state } = view.ai;
-  const [sub, tag] = {
-    ready: ['Found on this computer', 'Ready'], sign_in: ['Found on this computer. Open it and sign in, then check again.', 'Sign in needed'],
-    missing: ['Not on this computer yet', 'Not found'], limit: ['Your plan limit is reached for now', 'Limit reached'], checking: ['Looking for it…', ''],
-  }[state] as [string, string];
-  return (
-    <div className="stack" style={{ gap: 14 }}>
-      <div className={`option ${state === 'ready' ? 'on' : ''}`}><span className="grow"><b>Claude Code</b><span className="muted">{sub}</span></span><span className={`tag ${state === 'ready' ? 'good' : ''}`} role="status">{tag}</span></div>
-      {state !== 'ready' && <div className="row"><button className="plain" onClick={() => void api.openHelp('claude')}>How to install it</button><button className="plain" onClick={() => void api.checkAi()}>Check again</button></div>}
-      <p className="meta">Works with a paid Claude plan or your own API key, whichever Claude Code is signed in with. It reads your resume and answers to fill in forms.</p>
-    </div>
-  );
-}
 
 function SitesStep({ view }: { view: AppView }) {
   const { sites, riskAccepted } = view.settings;

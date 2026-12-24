@@ -1,11 +1,11 @@
 name: windows
-# Builds the Windows installer (not signed), installs it, opens the installed app, and keeps the installer. Run by hand.
+# Builds the Windows installer (not signed), checks it on a computer set up like a person's own, and keeps the installer. Run by hand.
 on: workflow_dispatch
 permissions: { contents: read }
 jobs:
   installer:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -16,18 +16,18 @@ jobs:
         run: |
           npx electron-builder --win nsis --x64 --publish never
           mkdir -p dist/release dist/check
-          cp dist/AppAIed-win-x64.exe dist/release/AppAIed-windows.exe
-      - name: Install it and open it
+          cp dist/AppAIed-windows.exe dist/AppAIed-windows.exe.blockmap dist/latest.yml dist/release/
+          # A pretend next version, to check that the app updates itself.
+          npx electron-builder --win nsis --x64 --publish never -c.extraMetadata.version=99.0.0 -c.directories.output=dist/next
+      - name: The last version, then this one, next to the Claude desktop app
         shell: pwsh
+        env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          Start-Process dist/release/AppAIed-windows.exe -ArgumentList '/S' -Wait
-          $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter AppAIed.exe | Select-Object -First 1
-          if (-not $exe) { throw 'AppAIed.exe was not installed' }
-          Write-Output $exe.FullName
-          node scripts/open-app.mjs $exe.FullName (Resolve-Path dist/check).Path
+          gh release download v0.1.0 --pattern AppAIed-windows.exe --dir dist/old
+          node scripts/check-windows.mjs dist/old/AppAIed-windows.exe dist/release dist/next dist/check
           exit $LASTEXITCODE
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: opened, path: dist/check/opened.png, if-no-files-found: ignore, retention-days: 7 }
+        with: { name: opened, path: dist/check/*.png, if-no-files-found: ignore, retention-days: 7 }
       - uses: actions/upload-artifact@v4
-        with: { name: windows-installer, path: dist/release/AppAIed-windows.exe, if-no-files-found: error, retention-days: 14 }
+        with: { name: windows-installer, path: dist/release/, if-no-files-found: error, retention-days: 14 }

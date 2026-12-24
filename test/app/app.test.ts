@@ -40,7 +40,7 @@ beforeAll(async () => {
   const dir = tempDir();
   const resume = join(dir, 'Maya-Rao-resume.pdf');
   [site] = await Promise.all([startPractice(), makeResume(resume)]);
-  app = await _electron.launch({ args: ['.'], env: { ...process.env as Record<string, string>, APPAIED_DATA_DIR: join(dir, 'data'), APPAIED_CLAUDE_PATH: standIn(dir), APPAIED_RESUME: resume } });
+  app = await _electron.launch({ args: ['.'], env: { ...process.env as Record<string, string>, APPAIED_DATA_DIR: join(dir, 'data'), APPAIED_CLAUDE_PATH: standIn(dir), APPAIED_RESUME: resume, APPAIED_FAKE_SIGNED_IN: join(dir, 'signed-in') } });
   page = await app.firstWindow();
   page.setDefaultTimeout(15_000);
 });
@@ -50,6 +50,19 @@ afterEach(async ctx => {
   console.log(await page.evaluate(() => document.body.innerText), await page.evaluate(() => (window as unknown as { appaiedBridge: { call(n: string, a: unknown[]): Promise<{ data: string }> } }).appaiedBridge.call('report', []).then(r => r.data)));
 });
 afterAll(async () => { app?.process().kill('SIGKILL'); await site?.close(); });
+
+it('says what it found on every check, and signs in to Claude from the app', async () => {
+  await page.getByText('Sign in needed').waitFor();
+  expect(await button('Continue').isDisabled()).toBe(true);
+  const before = await page.getByText(/^Last checked at/).innerText();
+  await page.waitForTimeout(1100); // The time shows seconds.
+  await button('Check again').click();
+  await page.waitForFunction(old => { const now = [...document.querySelectorAll('.meta')].find(e => e.textContent?.startsWith('Last checked at')); return now && now.textContent !== old; }, before);
+  await shot('0-setup-sign-in');
+  await button('Sign in').click();
+  await page.getByText('Waiting for you').waitFor();
+  await page.getByText('Ready', { exact: true }).waitFor();
+});
 
 it('goes from setup to a sent application, and sends nothing before the click', async () => {
   await page.getByText('Ready', { exact: true }).waitFor();

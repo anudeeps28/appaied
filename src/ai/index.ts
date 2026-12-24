@@ -1,11 +1,15 @@
-import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { z } from 'zod';
 import { Problem, type AiStatus, type Log } from '../shared/index.ts';
+import { inspect, type Finding } from './inspect.ts';
+import { installCommand } from './install.ts';
 import { locateClaude } from './locate.ts';
+import { run, type RunResult } from './run.ts';
 
 const MODEL = 'sonnet';
-const TIMEOUT_MS = 180_000;
+const ASK_MS = 180_000;
+const CHECK_MS = 45_000; // The first start after an install can be slow while Windows scans it.
+const PERSON_MS = 600_000; // Signing in and installing wait on a person or a download.
 
 export interface AskOptions<T> { system: string; prompt: string; schema: z.ZodType<T>; tools?: string[] }
 
@@ -13,30 +17,13 @@ export interface Ai {
   /** Asks Claude for data in a fixed shape. Claude gets no tools unless named here. */
   ask<T>(options: AskOptions<T>): Promise<T>;
   status(): AiStatus;
+  /** Looks for Claude Code again from the start and says what it found. */
   check(): Promise<AiStatus>;
+  /** Opens Claude's sign-in page in the browser and waits for the person. Calling it again starts over. */
+  signIn(): Promise<void>;
+  /** Installs, updates or repairs Claude Code with Anthropic's own installer. */
+  install(): Promise<void>;
   onChange(listener: () => void): void;
-}
-
-interface RunResult { code: number | null; stdout: string; stderr: string }
-
-function childEnv(waitForTools: boolean): NodeJS.ProcessEnv {
-  const { CLAUDECODE: _a, CLAUDE_CODE_ENTRYPOINT: _b, ELECTRON_RUN_AS_NODE: _c, ...env } = process.env;
-  // Connectors load in the background unless told otherwise, and would be missing from a one-shot question.
-  return waitForTools ? { ...env, MCP_CONNECTION_NONBLOCKING: 'false' } : env;
-}
-
-function runClaude(path: string, args: string[], input: string, cwd: string, waitForTools = false): Promise<RunResult> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(path, args, { cwd, env: childEnv(waitForTools), windowsHide: true, timeout: TIMEOUT_MS });
-    const out: Buffer[] = [];
-    const err: Buffer[] = [];
-    child.stdout.on('data', (d: Buffer) => out.push(d));
-    child.stderr.on('data', (d: Buffer) => err.push(d));
-    child.stdin.on('error', () => undefined); // The exit code reports a child that closed early.
-    child.on('error', reject);
-    child.on('close', code => resolve({ code, stdout: Buffer.concat(out).toString('utf8'), stderr: Buffer.concat(err).toString('utf8') }));
-    child.stdin.end(input);
-  });
 }
 
 const resultShape = z.object({ is_error: z.boolean().optional(), result: z.string().optional(), structured_output: z.unknown().optional() });
@@ -56,33 +43,87 @@ function problemFrom(text: string): Problem {
 
 export function createAi(options: { workDir: string; log: Log; claudePath?: string }): Ai {
   mkdirSync(options.workDir, { recursive: true });
-  let path: string | null = options.claudePath ?? null;
-  let status: AiStatus = { state: 'checking', detail: '' };
+  let path: string | null = null;
+  let status: AiStatus = { state: 'checking', detail: '', checkedAt: null };
   let listeners: (() => void)[] = [];
-  const setStatus = (next: AiStatus): AiStatus => {
-    status = next;
+  let looking: Promise<AiStatus> | null = null;
+  let signingIn: AbortController | null = null;
+  const setStatus = (next: Finding, checkedAt = status.checkedAt): AiStatus => {
+    status = { ...next, checkedAt };
     listeners.forEach(l => l());
-    return next;
+    return status;
   };
+  const busy = (): boolean => status.state === 'signing_in' || status.state === 'installing';
 
-  async function requirePath(): Promise<string> {
-    path ??= await locateClaude();
-    if (path) return path;
-    setStatus({ state: 'missing', detail: 'Not on this computer yet' });
-    throw new Problem('ai_missing', "I can't find Claude Code on this computer. Install it, then try again.");
+  /** Keeps the first one that is signed in, else the first that is really Claude Code. */
+  async function look(): Promise<Finding> {
+    const places = options.claudePath ? [options.claudePath] : await locateClaude();
+    let best: { place: string; finding: Finding } | null = null;
+    for (const place of places) {
+      const finding = await inspect(args => run(place, args, { cwd: options.workDir, timeoutMs: CHECK_MS }));
+      if (finding.state === 'ready') { best = { place, finding }; break; }
+      if (finding.state !== 'missing' && (!best || (finding.state === 'sign_in' && best.finding.state !== 'sign_in'))) best = { place, finding };
+    }
+    path = best && (best.finding.state === 'ready' || best.finding.state === 'sign_in') ? best.place : null;
+    const finding: Finding = best?.finding ?? { state: 'missing', detail: 'Not on this computer yet' };
+    if (finding.state !== 'ready') options.log.write({ step: 'ai_check', note: `${finding.state}: ${finding.detail}, ${places.length} found` });
+    return finding;
   }
 
-  async function check(): Promise<AiStatus> {
+  function check(): Promise<AiStatus> {
+    if (busy()) return Promise.resolve(status);
+    // Someone already working should not see the connection flicker.
+    if (status.state !== 'ready' && status.state !== 'limit') setStatus({ state: 'checking', detail: '' });
+    looking ??= look()
+      .then(finding => (busy() ? status : setStatus(finding, Date.now())))
+      .finally(() => { looking = null; });
+    return looking;
+  }
+
+  async function requirePath(): Promise<string> {
+    if (!path) await check();
+    if (path) return path;
+    const update = status.state === 'outdated' || status.state === 'broken';
+    throw new Problem('ai_missing', update ? 'Claude Code needs an update before I can use it. Open Change setup.' : "I can't find Claude Code on this computer. Open Change setup to install it.");
+  }
+
+  /** Ends a sign-in or an install by looking at what is really there now. */
+  const settle = (): Promise<AiStatus> => { setStatus({ state: 'checking', detail: '' }); return check(); };
+
+  async function signIn(): Promise<void> {
+    if (status.state === 'installing') return;
+    signingIn?.abort();
+    const place = await requirePath();
+    const mine = new AbortController();
+    signingIn = mine;
+    setStatus({ state: 'signing_in', detail: 'Waiting for you' });
+    const result = await run(place, ['auth', 'login'], { cwd: options.workDir, timeoutMs: PERSON_MS, signal: mine.signal })
+      .catch((error: unknown) => { if (!mine.signal.aborted) options.log.write({ step: 'ai_sign_in', error }); return null; });
+    if (signingIn !== mine) return; // Started over: the newer one reports.
+    signingIn = null;
+    options.log.write({ step: 'ai_sign_in', note: `exit ${result?.code ?? 'none'}` });
+    if ((await settle()).state === 'sign_in') throw new Problem('ai_signed_out', "The sign-in didn't finish. Try again.");
+  }
+
+  async function install(): Promise<void> {
+    if (busy()) return;
+    setStatus({ state: 'installing', detail: 'Installing' });
+    const [program, args] = installCommand();
+    const result = await run(program, args, { cwd: options.workDir, timeoutMs: PERSON_MS })
+      .catch((error: unknown) => { options.log.write({ step: 'ai_install', error }); return null; });
+    const worked = result?.code === 0;
+    options.log.write({ step: 'ai_install', note: `exit ${result?.code ?? 'none'}`, ...(worked ? {} : { error: result?.stderr.trim() }) });
+    await settle();
+    if (!worked) throw new Problem('ai_failed', "Claude Code didn't install. Check your internet connection, then try again.");
+  }
+
+  async function start(place: string, args: string[], input: string, waitForTools: boolean): Promise<RunResult> {
     try {
-      const { stdout } = await runClaude(await requirePath(), ['auth', 'status'], '', options.workDir);
-      const info = z.object({ loggedIn: z.boolean(), subscriptionType: z.string().nullish() }).parse(JSON.parse(stdout));
-      return setStatus(info.loggedIn
-        ? { state: 'ready', detail: info.subscriptionType ? 'Uses your own plan' : 'Uses your own API key' }
-        : { state: 'sign_in', detail: 'Sign in needed' });
+      return await run(place, args, { cwd: options.workDir, input, timeoutMs: ASK_MS, waitForTools });
     } catch (error) {
-      if (error instanceof Problem) return status;
-      options.log.write({ step: 'ai_check', error });
-      return setStatus({ state: 'sign_in', detail: 'Sign in needed' });
+      options.log.write({ step: 'ai_ask', error });
+      void check(); // It was moved or removed since the last look.
+      throw new Problem('ai_failed', "Claude Code didn't start. Try again in a moment.");
     }
   }
 
@@ -93,7 +134,7 @@ export function createAi(options: { workDir: string; log: Log; claudePath?: stri
       '--setting-sources', '', '--tools', '', '--system-prompt', system, '--json-schema', JSON.stringify(jsonSchema),
       ...(tools.length ? ['--allowedTools', tools.join(',')] : ['--strict-mcp-config']),
     ];
-    const { code, stdout, stderr } = await runClaude(await requirePath(), args, prompt, options.workDir, tools.length > 0);
+    const { code, stdout, stderr } = await start(await requirePath(), args, prompt, tools.length > 0);
     try {
       const reply = resultShape.parse(JSON.parse(stdout));
       if (code === 0 && !reply.is_error) {
@@ -111,5 +152,5 @@ export function createAi(options: { workDir: string; log: Log; claudePath?: stri
     throw problem;
   }
 
-  return { ask, check, status: () => status, onChange: l => { listeners = [...listeners, l]; } };
+  return { ask, check, signIn, install, status: () => status, onChange: l => { listeners = [...listeners, l]; } };
 }
