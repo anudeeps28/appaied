@@ -184,3 +184,7 @@
 .doc__in h2 { font-size: var(--t-h3); margin-top: var(--s-6); }
 .doc__in ul { list-style: disc; padding-left: 20px; display: grid; gap: var(--s-2); }
 .doc__foot { border-top: 1px solid var(--line); padding: var(--s-5) 0; font-size: var(--t-small); color: var(--muted); }
+
+/* These sections grow with their content instead of spilling over the next one on a short screen. */
+:is(#jobs, #data, #download, #faq) { height: auto; min-height: 100vh; min-height: 100svh; }
+:is(#jobs, #data, #download, #faq) > .wrap { height: auto; }
