@@ -1,7 +1,7 @@
 // Checks the Windows installer the way a person meets it: the Claude desktop app is here, Claude Code is not.
 // Usage: node scripts/check-windows.mjs <0.1.0 installer> <folder with the new installer> <folder with a later version> <folder for pictures>
 import { execFileSync, spawn } from 'node:child_process';
-import { createReadStream, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
@@ -78,7 +78,9 @@ async function main() {
   if (existsSync(desktopOpened)) throw new Error('The app ran the Claude desktop app.');
   await page.getByRole('button', { name: 'Install Claude Code' }).click();
   await see(page, 'Installing…', '3-installing');
-  await see(page, 'Sign in needed', '4-sign-in', 420_000);
+  await page.getByText('Installing…').waitFor({ state: 'hidden', timeout: 420_000 });
+  console.log(readFileSync(join(out, 'new', 'logs', 'appaied.log'), 'utf8'));
+  await see(page, 'Sign in needed', '4-sign-in');
   await page.getByRole('button', { name: 'Check again' }).click();
   await see(page, 'Sign in needed', '5-checked-again');
   await page.getByRole('button', { name: 'Sign in' }).click();

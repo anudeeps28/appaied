@@ -4,7 +4,8 @@ export interface RunResult { code: number | null; stdout: string; stderr: string
 export interface RunOptions { cwd: string; input?: string; timeoutMs: number; waitForTools?: boolean; signal?: AbortSignal }
 
 function childEnv(waitForTools: boolean): NodeJS.ProcessEnv {
-  const { CLAUDECODE: _a, CLAUDE_CODE_ENTRYPOINT: _b, ELECTRON_RUN_AS_NODE: _c, ...env } = process.env;
+  const { CLAUDECODE: _a, CLAUDE_CODE_ENTRYPOINT: _b, ELECTRON_RUN_AS_NODE: _c, PSModulePath: _d, ...env } = process.env;
+  // PSModulePath: when a newer PowerShell started the app, its value stops Windows PowerShell from finding its own commands.
   // Connectors load in the background unless told otherwise, and would be missing from a one-shot question.
   return waitForTools ? { ...env, MCP_CONNECTION_NONBLOCKING: 'false' } : env;
 }
