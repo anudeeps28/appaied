@@ -6,6 +6,9 @@ export interface Api {
   onView(listener: (view: AppView) => void): void;
   onPicture(listener: (jpeg: string) => void): void;
   checkAi(): Promise<void>;
+  signInToAi(): Promise<void>;
+  installAi(): Promise<void>;
+  restartToUpdate(): Promise<void>;
   openHelp(topic: 'claude' | 'connect_indeed' | 'chrome'): Promise<void>;
   chooseResume(): Promise<void>;
   openResume(): Promise<void>;

@@ -8,7 +8,7 @@ You upload a resume and say what work you want. AppAIed looks for jobs, prepares
 
 ## Install
 
-You need a Mac with macOS 13 or newer, or a PC with Windows 10 or 11, [Google Chrome](https://www.google.com/chrome/), and [Claude Code](https://code.claude.com/docs/en/quickstart) signed in to your own Claude plan.
+You need a Mac with macOS 13 or newer, or a PC with Windows 10 or 11, [Google Chrome](https://www.google.com/chrome/), and your own paid Claude plan or API key. AppAIed connects to [Claude Code](https://code.claude.com/docs/en/quickstart), and can install it and sign you in during setup.
 
 **Mac**
 
@@ -26,6 +26,10 @@ The Mac app is signed and checked by Apple.
 2. The Windows version isn't signed, so Windows says it protected your PC. Choose More info, then Run anyway. It asks only the first time.
 
 The Windows version is tested on automated Windows computers, not yet on many people's own PCs. `SHA256SUMS.txt` on the releases page lets you check any download.
+
+**Updates**
+
+From version 0.1.1, AppAIed downloads new versions from this project's releases and installs them when it closes. If you have 0.1.0, download the app again once.
 
 ## Where it works
 

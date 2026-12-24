@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Stands in for the claude command: same arguments in, same shape of reply out. Never contacts anything.
-import { readFileSync } from 'node:fs';
-if (process.argv[2] === 'auth') { console.log(JSON.stringify({ loggedIn: true, subscriptionType: 'max' })); process.exit(0); }
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+const signedIn = process.env.APPAIED_FAKE_SIGNED_IN; // A file that is there once the person has signed in.
+if (process.argv[3] === 'login') { setTimeout(() => { writeFileSync(signedIn, ''); process.exit(0); }, 1500); await new Promise(() => undefined); }
+if (process.argv[2] === 'auth') { console.log(JSON.stringify({ loggedIn: existsSync(signedIn), subscriptionType: 'max' })); process.exit(0); }
 const prompt = readFileSync(0, 'utf8');
 const between = tag => JSON.parse(new RegExp(`<${tag}>(.*?)</${tag}>`, 's').exec(prompt)[1]);
 const reply = data => console.log(JSON.stringify({ is_error: false, result: '', structured_output: data }));

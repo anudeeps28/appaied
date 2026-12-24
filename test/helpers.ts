@@ -33,7 +33,7 @@ export const fakeAi: Ai = {
       }),
     });
   },
-  status: () => ({ state: 'ready', detail: '' }), check: async () => ({ state: 'ready', detail: '' }), onChange: () => undefined,
+  status: () => ({ state: 'ready', detail: '', checkedAt: null }), check: async () => ({ state: 'ready', detail: '', checkedAt: null }), signIn: async () => undefined, install: async () => undefined, onChange: () => undefined,
 };
 
 export function fakeProfile(dir: string, work = 'Yes'): Profile {

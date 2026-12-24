@@ -5,7 +5,8 @@ files: [out/**, package.json, LICENSE, THIRD-PARTY.md]
 mac:
   category: public.app-category.productivity
   minimumSystemVersion: '13.0'
-  target: [{ target: dmg, arch: [arm64, x64] }]
+  # People download the dmg. The app updates itself from the zip, and finds the right one by "arm64" in its name.
+  target: [{ target: dmg, arch: [arm64, x64] }, { target: zip, arch: [arm64, x64] }]
   # Signed with a Developer ID when this computer has one, else only good for this computer.
   # scripts/release-mac.sh also has Apple check it (notarization).
   hardenedRuntime: true
@@ -13,8 +14,10 @@ mac:
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
   notarize: false
-dmg: { sign: true }
+dmg: { sign: true, writeUpdateInfo: false }
 win:
   target: [{ target: nsis, arch: [x64] }]
-nsis: { oneClick: true, perMachine: false }
+nsis: { oneClick: true, perMachine: false, artifactName: 'AppAIed-windows.${ext}' }
+# Where the app looks for newer versions. A release needs the latest*.yml files too, or no one is updated.
+publish: { provider: github, owner: anudeeps28, repo: appaied }
 artifactName: AppAIed-${os}-${arch}.${ext}

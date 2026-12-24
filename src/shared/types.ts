@@ -116,7 +116,12 @@ export interface Settings {
 
 export interface Resume { name: string; path: string; text: string; addedAt: number; summary: string }
 
-export interface AiStatus { state: 'ready' | 'sign_in' | 'missing' | 'limit' | 'checking'; detail: string }
+export interface AiStatus {
+  /** missing: no Claude Code here. outdated: too old to use. broken: here, but it does not start or answer. */
+  state: 'ready' | 'sign_in' | 'signing_in' | 'missing' | 'installing' | 'outdated' | 'broken' | 'limit' | 'checking';
+  detail: string;
+  checkedAt: number | null;
+}
 
 export interface SiteNotice { site: Site; text: string; action: 'sign_in' | 'connect' | null }
 
@@ -147,6 +152,8 @@ export interface AppView {
   settings: Settings;
   ai: AiStatus;
   chromeFound: boolean;
+  /** A newer version that is downloaded and waiting for a restart. */
+  update: string | null;
   resume: Omit<Resume, 'text' | 'path'> | null;
   savedAnswers: SavedAnswer[];
   jobs: JobsView;
