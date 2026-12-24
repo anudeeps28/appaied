@@ -1,0 +1,23 @@
+name: test
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-latest, windows-latest] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - name: Pictures of every screen
+        if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'screens-${{ matrix.os }}', path: test/app/pictures/, if-no-files-found: ignore, retention-days: 7 }

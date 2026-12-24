@@ -1,0 +1,20 @@
+appId: io.github.anudeeps28.appaied
+productName: AppAIed
+directories: { output: dist, buildResources: build }
+files: [out/**, package.json, LICENSE, THIRD-PARTY.md]
+mac:
+  category: public.app-category.productivity
+  minimumSystemVersion: '13.0'
+  target: [{ target: dmg, arch: [arm64, x64] }]
+  # Signed with a Developer ID when this computer has one, else only good for this computer.
+  # scripts/release-mac.sh also has Apple check it (notarization).
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  notarize: false
+dmg: { sign: true }
+win:
+  target: [{ target: nsis, arch: [x64] }]
+nsis: { oneClick: true, perMachine: false }
+artifactName: AppAIed-${os}-${arch}.${ext}

@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en" data-type="software" data-radius="soft" data-buttons="solid" data-motion>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AppAIed: an app that fills in job applications</title>
+<meta name="description" content="Finds openings, fills in the forms and sends nothing until you click Submit. Free and open source, for Mac and Windows.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="AppAIed: an app that fills in job applications">
+<meta property="og:description" content="Finds openings, fills in the forms and sends nothing until you click Submit. Free and open source, for Mac and Windows.">
+<meta property="og:image" content="https://anudeeps28.github.io/appaied/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.png" type="image/png">
+<meta name="theme-color" content="#f1f5f3">
+<meta name="site-kind" content="software">
+<meta name="page-type" content="software">
+<link rel="preload" href="assets/fonts/schibsted-grotesk-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/schibsted-grotesk-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/system.css">
+<link rel="stylesheet" href="assets/motion/motion.css">
+<link rel="stylesheet" href="assets/layout/layout.css">
+<link rel="stylesheet" href="site.css">
+<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
+<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
+<link rel="modulepreload" href="assets/moments/moments.js">
+<link rel="modulepreload" href="assets/moments/lib.js">
+<link rel="modulepreload" href="assets/moments/pinned-chapters/moment.js">
+</head>
+<body>
+<!-- To rename the product: replace "AppAIed" in index.html and privacy.html, the wordmark (span.word),
+     icon.png, share.jpg, and the links that start with https://github.com/anudeeps28/appaied
+     type: software. deal: hero collage (dealt second: the first, centred, cuts off the Submit button), nav-centre,
+     close-type, footer-columns, rhythm dark-band, buttons solid, wordmark. moment: pinned-chapters in #how.
+     The app's screens are drawn in HTML from src/ui; Maya Rao and every employer are made up. -->
+<header class="nav nav--centre">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#top">Skip to content</a>
+    <a class="nav__logo" href="#top" aria-label="AppAIed home"><span class="word">App<span>AI</span>ed</span></a>
+    <nav class="nav__links" aria-label="Main">
+      <div class="nav__item"><a class="nav__link" href="#how">Steps</a></div>
+      <div class="nav__item"><a class="nav__link" href="#jobs">Jobs</a></div>
+      <div class="nav__item"><a class="nav__link" href="#data">Privacy</a></div>
+      <div class="nav__item"><a class="nav__link" href="#faq">Questions</a></div>
+      <div class="nav__item"><a class="nav__link" href="https://github.com/anudeeps28/appaied">GitHub</a></div>
+    </nav>
+    <div class="nav__actions"><a class="btn btn--primary" href="#download">Download AppAIed</a></div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero hero--collage" data-enter aria-labelledby="hero-h">
+    <div class="wrap"><div class="hero-text grid hero__grid">
+      <div class="hero__text span-5">
+        <h1 id="hero-h">An app that fills in job applications</h1>
+        <p class="hero__lead">AppAIed finds openings, fills in the forms and shows you every answer. Nothing is sent until you click Submit for that application.</p>
+        <div class="btn-row"><a class="btn btn--primary" href="#download">Download AppAIed</a><a class="btn btn--secondary" href="#how">See how it works</a></div>
+        <p class="hero__proof">Free for Mac and Windows. Needs Google Chrome and a paid Claude plan or API key.</p>
+      </div>
+      <div class="hero__art span-6 start-7" role="img" aria-label="The review screen: a filled-in application for a Data Analyst job at Northlake Health. Two answers are yellow because they need a check. The button says Submit application.">
+        <div class="ui ap ap--item" aria-hidden="true">
+          <div class="head"><div><div class="t">Data Analyst</div><div class="m" style="margin-top:6px">Northlake Health, Indianapolis</div></div><div><b>$78,000 to $92,000</b><div class="m" style="margin-top:6px">Found on Company site</div></div></div>
+          <div class="body">
+            <p class="hide-p" style="margin-bottom:14px">The form is filled in. Check the answers, change anything you like, then submit. <span class="yellow">Yellow</span> means it needs your eye.</p>
+            <div class="ans "><span>Why do you want to work here?</span><span class="field needs h-letter"><span>I like work where a clear report changes what happens next. <span class="hide-p">Your care teams use data every day, and I want to make it easier to read.</span></span></span><span class="s hide-p">I wrote this, please check</span></div>
+            <div class="ans hide-p"><span>Years using SQL</span><span class="field needs ">4</span><span class="s hide-p">From your resume, please check</span></div>
+            <div class="ans hide-p"><span>Full name</span><span class="field ">Maya Rao</span><span class="s hide-p">From your resume</span></div>
+            <div class="ans hide-p"><span>Can you legally work in the US?</span><span class="field ">Yes</span><span class="s hide-p">You answered this before</span></div>
+            <div class="ans hide-p"><span>Files</span><span class="row" style="grid-column:span 2;gap:18px"><span class="lnk">Maya-Rao-resume.pdf</span><span class="lnk">Cover letter (PDF)</span></span></div>
+          </div>
+          <div class="foot"><span class="primary">Submit application</span><span class="plain">Not this one</span></div>
+        </div>
+      </div>
+    </div></div>
+  </section>
+
+  <section class="section" id="how" style="--h: 2" data-moment="pinned-chapters" aria-labelledby="how-h">
+    <div class="wrap mo-pc__grid">
+      <div class="mo-pc__text">
+        <h2 id="how-h">One application, in three steps</h2>
+        <ol class="mo-pc__steps">
+          <li class="mo-pc__step">
+            <h3>It finds jobs that fit</h3>
+            <p>You say what you want. New matches land in your inbox with the reasons they fit, and you pick the ones to apply for.</p>
+            <figure class="mo-pc__visual mo-pc__visual--lit" role="img" aria-label="A new job in the inbox, with why it fits and the buttons Yes, apply and Skip">
+              <div class="ui ap ap--item" aria-hidden="true">
+                <div class="head"><div><div class="t">Reporting Analyst</div><div class="m" style="margin-top:4px">Fernwell Clinics, remote</div></div><div><b>$74,000 to $88,000</b></div></div>
+                <div class="body"><p>Builds the weekly reports that clinic managers use to plan staff.</p>
+                  <div class="halves"><div><b>Why it fits</b><ul class="points"><li>SQL and dashboards</li><li>Remote, as you asked</li></ul></div><div><b>Worth knowing</b><ul class="points"><li>Asks for health care experience</li></ul></div></div></div>
+                <div class="foot"><span class="primary">Yes, apply</span><span class="plain">Skip</span></div>
+              </div>
+            </figure>
+          </li>
+          <li class="mo-pc__step">
+            <h3>It fills in the application form</h3>
+            <p>It types your answers in a browser of its own. You can watch, pause it or take over at any time.</p>
+            <figure class="mo-pc__visual mo-pc__visual--lit" role="img" aria-label="AppAIed typing in a form. The form is open and the resume is added; 9 of 14 fields are filled in; your check comes last.">
+              <div class="ui ap ap--browser" aria-hidden="true">
+                <div class="address"><span>jobs.fernwell.example/apply</span><b>AppAIed is typing</b></div>
+                <ul class="steps-a"><li><svg viewBox="0 0 22 22"><circle cx="11" cy="11" r="11" fill="#D6EEE5"/><path d="M6.5 11.3l3 3 6-6.3" fill="none" stroke="#0B6B57" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>Opened the form</b><span class="m">In AppAIed’s own browser</span></span></li><li><svg viewBox="0 0 22 22"><circle cx="11" cy="11" r="11" fill="#D6EEE5"/><path d="M6.5 11.3l3 3 6-6.3" fill="none" stroke="#0B6B57" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>Added your resume</b><span class="m">Maya-Rao-resume.pdf</span></span></li><li><svg viewBox="0 0 22 22"><circle cx="11" cy="11" r="9.5" fill="none" stroke="#0B6B57" stroke-width="2.5"/><circle cx="11" cy="11" r="4.5" fill="#0B6B57"/></svg><span><b>Filling in answers</b><span class="m">9 of 14 fields</span></span></li><li><svg viewBox="0 0 22 22"><circle cx="11" cy="11" r="9.5" fill="none" stroke="#A9B8B2" stroke-width="2.5"/></svg><span><b>Your check</b><span class="m">Lands in your inbox</span></span></li></ul>
+              </div>
+            </figure>
+          </li>
+          <li class="mo-pc__step">
+            <h3>You check it and click Submit</h3>
+            <p>Each answer says where it came from. Yellow marks what the app wrote or is unsure about. Then you send that one application.</p>
+            <figure class="mo-pc__visual mo-pc__visual--lit" role="img" aria-label="The message Application submitted, with a copy of every answer kept in Applications">
+              <div class="ui ap ap--item" aria-hidden="true">
+                <div class="head"><div><div class="t">Reporting Analyst</div><div class="m" style="margin-top:4px">Fernwell Clinics, remote</div></div></div>
+                <div class="body" style="padding-top:8px"><svg width="44" height="44" viewBox="0 0 44 44"><circle cx="22" cy="22" r="22" fill="#D6EEE5"/><path d="M13 22.5l6.5 6.5L31.5 16.5" fill="none" stroke="#0B6B57" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  <div class="t2" style="margin:12px 0 4px">Application submitted</div><p class="m" style="font-size:15px">It is now in Applications, with a copy of every answer you sent.</p></div>
+                <div class="foot"><span class="primary">Next in inbox</span></div>
+              </div>
+            </figure>
+          </li>
+        </ol>
+      </div>
+      <div class="mo-pc__visuals frame"></div>
+    </div>
+  </section>
+
+  <section class="section" id="jobs" aria-labelledby="jobs-h">
+    <div class="wrap">
+      <div class="grid">
+        <h2 class="span-5" id="jobs-h">Job search on a schedule you set</h2>
+        <p class="span-6 start-7">It looks through a list of companies that post jobs on Greenhouse, every hour, every 2 hours or once a day. Found a job yourself? Paste the link and it fills in that form too.</p>
+      </div>
+      <div class="ui ap ap--app" style="margin-top:var(--s-7)" role="img" aria-label="The Find jobs screen: automatic checks every 2 hours, what to look for, and a list of matching jobs with two picked">
+        <div class="rail"><span class="word">App<span>AI</span>ed</span><span class="n"><svg viewBox="0 0 24 24"><path d="M4 13l2.5-8h11L20 13v6H4zM4 13h5l1.2 2.5h3.6L15 13h5"/></svg>Inbox<span class=count>3</span></span><span class="n on"><svg viewBox="0 0 24 24"><path d="M17.5 11a6.5 6.5 0 11-13 0 6.5 6.5 0 0113 0zM16 16l4.5 4.5"/></svg>Find jobs</span><span class="n"><svg viewBox="0 0 24 24"><path d="M5 4.5h14a2 2 0 012 2v11a2 2 0 01-2 2H5a2 2 0 01-2-2v-11a2 2 0 012-2zM3 9h18M8 14h5"/></svg>Applying now</span><span class="n"><svg viewBox="0 0 24 24"><path d="M4 6.5l1.5 1.5L8 5M4 13l1.5 1.5L8 11.5M4 19.5l1.5 1.5L8 18M12 6.5h8M12 13h8M12 19.5h8"/></svg>Applications</span><span class="n"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/></svg>My answers</span></div>
+        <div class="page" aria-hidden="true">
+          <div class="t">Find jobs</div>
+          <div class="panel-a watch"><div class="row spread"><div><div class="t2">I’m looking for jobs for you</div><div class="m">Last check at 6:00 pm found 3 good ones. Next check at 8:00 pm.</div></div><div class="ctl hide-p"><b class="hide-m">Check</b><span class="field">Every 2 hours</span><span class="plain hide-m">Check now</span><span class="plain">Pause</span></div></div>
+            <div class="field" style="margin-top:14px">Data analyst, Indianapolis or remote</div></div>
+          <div class="panel-a">
+            <div class="job on"><span><span class="tick on"></span><span><b>Data Analyst</b><span class="m">Northlake Health, Indianapolis</span></span></span><span class="hide-p">SQL and dashboards. Close to what you asked for.</span><span>$78,000 to $92,000<span class="s hide-p" style="display:block">Company site, today</span></span></div>
+            <div class="job on"><span><span class="tick on"></span><span><b>Reporting Analyst</b><span class="m">Fernwell Clinics, remote</span></span></span><span class="hide-p">Weekly reports, fully remote.</span><span>$74,000 to $88,000<span class="s hide-p" style="display:block">Company site, today</span></span></div>
+            <div class="job hide-p"><span><span class="tick"></span><span><b>Operations Analyst</b><span class="m">Brindle Freight, Indianapolis</span></span></span><span class="hide-p">Uses the same tools as your last job.</span><span>Pay not listed<span class="s hide-p" style="display:block">Company site, yesterday</span></span></div>
+          </div>
+          <div class="row bar-a"><span class="primary">Fill in 2 applications</span><span class="m hide-p">I fill in the forms. You check each one before it goes out.</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section ground-inverse" id="limits" aria-labelledby="limits-h">
+    <div class="wrap grid">
+      <div class="span-5">
+        <div class="section-head"><h2 id="limits-h">Questions it leaves to you</h2><p>If the answer isn’t in your resume or your saved answers, the app stops and asks.</p></div>
+        <ul class="limits">
+          <li><b>Salary, work permit, race, gender, disability</b>It uses what you saved, or it asks. It never guesses.</li>
+          <li><b>Agreements</b>It never ticks one for you.</li>
+          <li><b>Sign-ins and “are you human” checks</b>It hands you the browser and waits.</li>
+          <li><b>Passwords</b>It never stores them.</li>
+        </ul>
+      </div>
+      <div class="ui ap ap--item span-6 start-7" role="img" aria-label="The question screen: Can you legally work in the US? with the choices Yes and No, and a box to use the answer next time">
+        <div class="head" aria-hidden="true"><div><div class="t">Operations Analyst</div><div class="m" style="margin-top:6px">Brindle Freight, Indianapolis</div></div><div><b>Pay not listed</b><div class="m" style="margin-top:6px">Found on Company site</div></div></div>
+        <div class="body" aria-hidden="true"><p style="margin-bottom:16px">I couldn’t find this in your resume or your saved answers, so I stopped instead of guessing.</p>
+          <div class="question"><div class="q">Can you legally work in the US?</div><div class="row" style="gap:8px"><span class="choice">Yes</span><span class="choice">No</span></div><div class="row"><span class="tick on"></span>Use this answer next time a job asks</div></div>
+          <p class="m hide-p" style="margin-top:16px">8 of 10 fields are done. Once your questions are answered I finish the form, then it comes back here for a last look.</p></div>
+        <div class="foot" aria-hidden="true"><span class="primary">Send answer</span><span class="plain">Drop this job</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section data" id="data" aria-labelledby="data-h">
+    <div class="wrap">
+      <div class="section-head"><h2 id="data-h">Privacy for your resume and answers</h2></div>
+      <div class="grid">
+        <div class="span-4"><h3>Files AppAIed keeps on your computer</h3><p>Everything is kept here. Answers and applications are encrypted; resume and letter files are not. There is no AppAIed account or server.</p></div>
+        <div class="span-4"><h3>What Claude reads</h3><p>Your resume, your answers and the job page, through your own Claude account, to prepare the answers.</p></div>
+        <div class="span-4"><h3>What job sites get</h3><p>What you submit. They can also see a form being filled in before you send it. <a class="text-link" href="privacy.html">Read the privacy page</a></p></div>
+      </div>
+      <div class="ui ap ap--app" style="margin-top:var(--s-7)" role="img" aria-label="The My answers screen: saved details such as name and degree, and Salary you want set to ask each time">
+        <div class="rail"><span class="word">App<span>AI</span>ed</span><span class="n"><svg viewBox="0 0 24 24"><path d="M4 13l2.5-8h11L20 13v6H4zM4 13h5l1.2 2.5h3.6L15 13h5"/></svg>Inbox<span class=count>3</span></span><span class="n"><svg viewBox="0 0 24 24"><path d="M17.5 11a6.5 6.5 0 11-13 0 6.5 6.5 0 0113 0zM16 16l4.5 4.5"/></svg>Find jobs</span><span class="n"><svg viewBox="0 0 24 24"><path d="M5 4.5h14a2 2 0 012 2v11a2 2 0 01-2 2H5a2 2 0 01-2-2v-11a2 2 0 012-2zM3 9h18M8 14h5"/></svg>Applying now</span><span class="n"><svg viewBox="0 0 24 24"><path d="M4 6.5l1.5 1.5L8 5M4 13l1.5 1.5L8 11.5M4 19.5l1.5 1.5L8 18M12 6.5h8M12 13h8M12 19.5h8"/></svg>Applications</span><span class="n on"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/></svg>My answers</span></div>
+        <div class="page" aria-hidden="true">
+          <div class="t">My answers</div>
+          <div class="my"><div>
+            <div class="saved"><b>Salary you want</b><span class="field needs">Asks you each time</span><span class="row hide-p" style="font-size:14px"><span class="tick on"></span>Always ask me</span></div>
+            <div class="saved"><b>Can you legally work in the US?</b><span class="field">Yes</span><span class="row hide-p" style="font-size:14px"><span class="tick"></span>Always ask me</span></div>
+            <div class="saved hide-p"><b>Full name</b><span class="field">Maya Rao</span><span class="row hide-p" style="font-size:14px"><span class="tick"></span>Always ask me</span></div>
+            <div class="saved hide-p"><b>Highest degree</b><span class="field">Master’s</span><span class="row hide-p" style="font-size:14px"><span class="tick"></span>Always ask me</span></div>
+          </div><div class="hide-p"><div class="panel-a" style="padding:16px 18px"><span class="lnk">Maya-Rao-resume.pdf</span><div class="m" style="margin:2px 0 12px">Main resume</div><span class="plain">Replace</span></div></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="download" style="--hm: 2" aria-labelledby="download-h">
+    <div class="wrap">
+      <div class="section-head"><h2 id="download-h">AppAIed for Mac and Windows, free</h2><p>On a Mac, open the Apple menu, choose About This Mac and look for Chip or Processor to see which one you have.</p></div>
+      <div class="grid dl">
+        <article class="card span-4"><div><h3>Mac with an Apple chip</h3><p>About This Mac says Chip, then Apple M1 or a later one.</p></div><a class="btn btn--primary" href="https://github.com/anudeeps28/appaied/releases/latest/download/AppAIed-mac-apple-chip.dmg">Download for Apple chip</a><div class="ui ap about" role="img" aria-label="About This Mac: Chip Apple M1, macOS Ventura 13"><div aria-hidden="true"><div class="dots"><i></i><i></i><i></i></div><div class="ln on"><b>Chip</b><span>Apple M1</span></div><div class="ln"><b>macOS</b><span>Ventura 13</span></div></div></div></article>
+        <article class="card span-4"><div><h3>Mac with an Intel processor</h3><p>About This Mac says Processor, then a name with Intel in it. On a Mac with an Apple chip, this version can take 20 minutes to open the first time.</p></div><a class="btn btn--secondary" href="https://github.com/anudeeps28/appaied/releases/latest/download/AppAIed-mac-intel.dmg">Download for Intel</a><div class="ui ap about" role="img" aria-label="About This Mac: Processor Intel Core i5, macOS Ventura 13"><div aria-hidden="true"><div class="dots"><i></i><i></i><i></i></div><div class="ln on"><b>Processor</b><span>Intel Core i5</span></div><div class="ln"><b>macOS</b><span>Ventura 13</span></div></div></div></article>
+        <article class="card span-4"><div><h3>Windows</h3><p>Windows 10 or 11. This version isn’t signed, so Windows warns you the first time: choose More info, then Run anyway.</p></div><a class="btn btn--secondary" href="https://github.com/anudeeps28/appaied/releases/latest/download/AppAIed-windows.exe">Download for Windows</a><div class="ui ap about" role="img" aria-label="The Windows warning: Windows protected your PC. Choose More info, then Run anyway."><div aria-hidden="true"><div class="dots"><i></i><i></i><i></i></div><div class="ln one"><b>Windows protected your PC</b></div><div class="ln one on"><b>More info, then Run anyway</b></div></div></div></article>
+      </div>
+      <div class="grid install" style="margin-top:var(--s-5)">
+        <div class="span-6"><ol>
+          <li><span>1</span><span>Download the file and open it.</span></li>
+          <li><span>2</span><span>Mac: drag AppAIed to Applications, open it and choose Open when macOS asks. Windows: choose More info, then Run anyway.</span></li>
+          <li><span>3</span><span>Connect <a class="text-link" href="https://code.claude.com/docs/en/quickstart">Claude Code</a>, add your resume and say what you want.</span></li>
+        </ol>
+          <h3>What AppAIed needs</h3><p>macOS 13 or later, or Windows 10 or 11. Google Chrome, and Claude Code signed in with your own paid Claude plan or API key.</p>
+          <h3>Is it safe to open?</h3><p>The Mac app is signed and checked by Apple. The Windows app is newer and not signed; it has been tested only on automated Windows computers. The code is open, so anyone can check it.</p>
+        </div>
+        <div class="dmg span-6 start-7" role="img" aria-label="The AppAIed icon with an arrow to the Applications folder">
+          <img src="icon.png" alt="" width="256" height="256" loading="lazy"><svg class="arrow" viewBox="0 0 64 24" aria-hidden="true"><path d="M2 12h56M49 4l9 8-9 8" fill="none" stroke="#0b6b57" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <svg class="folder" viewBox="0 0 112 112" aria-hidden="true"><path d="M10 30a8 8 0 018-8h24l9 10h43a8 8 0 018 8v46a8 8 0 01-8 8H18a8 8 0 01-8-8z" fill="#0b6b57"/><path d="M10 44h92v42a8 8 0 01-8 8H18a8 8 0 01-8-8z" fill="#2e9c84"/><path d="M56 56v22M46 69l10 10 10-10" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="faq" style="--hm: 2" aria-labelledby="faq-h">
+    <div class="wrap">
+      <div class="section-head"><h2 id="faq-h">Questions about the app</h2></div>
+      <div class="faq faq--two">
+        <div class="faq__item"><h3>What is the price?</h3><p>AppAIed is free. You pay Anthropic for Claude, through your own Claude plan or API key.</p></div>
+        <div class="faq__item"><h3>Which job forms does it fill in?</h3><p>Greenhouse, Lever and Ashby forms have been filled in as a test, but no real application has been sent yet. Workday often needs you to sign in or pass a check first.</p></div>
+        <div class="faq__item"><h3>Does it find jobs on LinkedIn and Indeed?</h3><p>LinkedIn search runs without signing in. Applying there needs your sign-in and is untried. Indeed is untried. Both are off by default: their rules don’t allow automated tools, and your account could be limited.</p></div>
+        <div class="faq__item"><h3>Why does it need Claude Code?</h3><p>It connects the app to your own Claude account, which prepares your answers. <a class="text-link" href="https://code.claude.com/docs/en/quickstart">Set up Claude Code</a> first.</p></div>
+        <div class="faq__item"><h3>How do I update the app?</h3><p>This is version 0.1, a beta, with no automatic updates yet. Download the new version and replace the app. Your data stays.</p></div>
+        <div class="faq__item"><h3>Is the app open source?</h3><p>Yes, under the MIT licence. Read the code <a class="text-link" href="https://github.com/anudeeps28/appaied">on GitHub</a>.</p></div>
+      </div>
+      <div class="grid help">
+        <div class="span-6"><h3>How do I get support?</h3><p>Choose Report a problem in the app. It saves a file without your answers. Send it through <a class="text-link" href="https://github.com/anudeeps28/appaied/issues">GitHub issues</a>.</p></div>
+        <div class="ui ap report span-6 start-7" role="img" aria-label="The Report a problem window. It says what is in the report and has a Save the report button."><div aria-hidden="true">
+          <div class="t2">Report a problem</div>
+          <p class="m">This is everything in the report: sites, steps, form labels and errors. Your answers and files are not in it.</p>
+          <div class="row"><span class="primary">Save the report</span><span class="plain">Close</span></div>
+        </div></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer closing" id="contact" aria-labelledby="close-h">
+  <div class="wrap">
+    <div class="closing__cta close--type">
+      <div class="section-head"><h2 id="close-h">Get help with your next application</h2><p>Free, and you decide what gets sent.</p></div>
+      <a class="btn btn--primary btn--xl btn--wide" href="#download">Download AppAIed<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+    </div>
+    <div class="closing__links">
+      <div class="grid">
+        <div class="span-4 stack-4"><a class="nav__logo" href="#top" aria-label="AppAIed home"><span class="word">App<span>AI</span>ed</span></a><p class="footer__lede">A free Mac and Windows app that fills in job applications.</p></div>
+        <div class="span-2 footer__col"><h3>App</h3><ul><li><a href="#how">Three steps</a></li><li><a href="#jobs">Job search</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Privacy</h3><ul><li><a href="#data">Your data</a></li><li><a href="#limits">What it asks you</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Questions</h3><ul><li><a href="#faq">Before you install</a></li><li><a href="https://github.com/anudeeps28/appaied/issues">Report a problem</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>GitHub</h3><ul><li><a href="https://github.com/anudeeps28/appaied">Source code</a></li><li><a href="https://github.com/anudeeps28/appaied/releases">All versions</a></li></ul></div>
+      </div>
+      <div class="footer__legal"><span>&copy; 2026 AppAIed, MIT licence</span><a href="privacy.html">Privacy page</a><span>Not made or endorsed by Anthropic. Product names belong to their owners.</span></div>
+    </div>
+  </div>
+</footer>
+
+<script type="module" src="assets/system.js"></script>
+<script type="module" src="assets/motion/motion.js"></script>
+</body>
+</html>

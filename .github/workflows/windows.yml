@@ -1,0 +1,33 @@
+name: windows
+# Builds the Windows installer (not signed), installs it, opens the installed app, and keeps the installer. Run by hand.
+on: workflow_dispatch
+permissions: { contents: read }
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - shell: bash
+        run: |
+          npx electron-builder --win nsis --x64 --publish never
+          mkdir -p dist/release dist/check
+          cp dist/AppAIed-win-x64.exe dist/release/AppAIed-windows.exe
+      - name: Install it and open it
+        shell: pwsh
+        run: |
+          Start-Process dist/release/AppAIed-windows.exe -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter AppAIed.exe | Select-Object -First 1
+          if (-not $exe) { throw 'AppAIed.exe was not installed' }
+          Write-Output $exe.FullName
+          node scripts/open-app.mjs $exe.FullName (Resolve-Path dist/check).Path
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: opened, path: dist/check/opened.png, if-no-files-found: ignore, retention-days: 7 }
+      - uses: actions/upload-artifact@v4
+        with: { name: windows-installer, path: dist/release/AppAIed-windows.exe, if-no-files-found: error, retention-days: 14 }

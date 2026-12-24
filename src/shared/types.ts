@@ -1,0 +1,155 @@
+export type Site = 'Indeed' | 'LinkedIn' | 'Greenhouse' | 'Company site';
+
+export interface Job {
+  id: string;
+  title: string;
+  company: string;
+  place: string;
+  pay: string;
+  site: Site;
+  url: string;
+  foundAt: number;
+  postedAt: number | null;
+  description: string;
+  summary: string;
+  why: string;
+  fits: string[];
+  gaps: string[];
+  strong: boolean;
+  origin: 'auto' | 'manual' | 'link';
+  status: 'found' | 'inbox' | 'skipped' | 'approved';
+}
+
+export type FieldType =
+  | 'text' | 'textarea' | 'select' | 'radio' | 'checkbox' | 'checkboxes' | 'combobox' | 'file' | 'date' | 'number';
+
+/** One field as it stands on the page. `key` is stable between two visits to the same form. */
+export interface FormField {
+  key: string;
+  handle: string;
+  label: string;
+  type: FieldType;
+  required: boolean;
+  options: string[];
+  current: string;
+  /** Text around the field; used to show agreements in full. */
+  context: string;
+}
+
+export type AnswerSource = 'resume' | 'saved' | 'ai_written' | 'user' | 'site' | 'blank';
+export type Sensitivity = 'none' | 'salary' | 'personal' | 'legal';
+
+export interface Answer {
+  key: string;
+  step: number;
+  label: string;
+  type: FieldType;
+  required: boolean;
+  options: string[];
+  value: string;
+  source: AnswerSource;
+  sure: boolean;
+  sensitivity: Sensitivity;
+  /** Agreements are only ever set by the person, for this application, and are never saved. */
+  agreement: boolean;
+  text: string;
+  suggestions: string[];
+  /** True while the form cannot be finished without the person answering this. */
+  open: boolean;
+}
+
+export type ApplicationState =
+  | 'approved' | 'filling' | 'needs_answer' | 'ready' | 'submitting' | 'submitted'
+  | 'interview' | 'closed' | 'skipped' | 'needs_human' | 'failed';
+
+export type HumanReason = 'sign_in' | 'human_check' | 'stuck' | 'no_form';
+
+export interface Application {
+  id: string;
+  job: Job;
+  state: ApplicationState;
+  answers: Answer[];
+  resumeName: string;
+  progress: { filled: number; total: number };
+  queuedAt: number;
+  updatedAt: number;
+  startedAt: number | null;
+  sentAt: number | null;
+  nextStep: string;
+  error: string;
+  humanReason: HumanReason | null;
+  /** The person had already clicked Submit when the site asked for them. */
+  duringSubmit: boolean;
+  /** Submit has been pressed on the site for this application. Written down before the press. */
+  pressed: boolean;
+  /** Which resume the person reviewed, by when it was added. */
+  resumeAt: number;
+  /** Submit was pressed on the site but no confirmation was seen. Never retried automatically. */
+  maybeSent: boolean;
+  formChanged: boolean;
+  /** Resuming a form that was already counted towards today's limit. */
+  resumed: boolean;
+}
+
+export interface SavedAnswer {
+  id: string;
+  group: 'basics' | 'work' | 'personal';
+  question: string;
+  value: string;
+  alwaysAsk: boolean;
+}
+
+export interface Settings {
+  setupDone: boolean;
+  kind: string;
+  place: string;
+  lowestPay: string;
+  want: string;
+  dailyLimit: number;
+  everyHours: 1 | 2 | 24;
+  checksOn: boolean;
+  sites: { indeed: boolean; linkedin: boolean; greenhouse: boolean };
+  riskAccepted: boolean;
+  greenhouseBoards: string[];
+  coverLetterStyle: string;
+}
+
+export interface Resume { name: string; path: string; text: string; addedAt: number; summary: string }
+
+export interface AiStatus { state: 'ready' | 'sign_in' | 'missing' | 'limit' | 'checking'; detail: string }
+
+export interface SiteNotice { site: Site; text: string; action: 'sign_in' | 'connect' | null }
+
+export interface JobsView {
+  jobs: Job[];
+  checking: boolean;
+  searching: boolean;
+  searched: boolean;
+  lastQuery: string;
+  lastCheckAt: number | null;
+  lastCheckFound: number;
+  nextCheckAt: number | null;
+  notices: SiteNotice[];
+  error: string;
+}
+
+export interface LiveView {
+  applicationId: string | null;
+  url: string;
+  mode: 'idle' | 'run' | 'paused' | 'you';
+  opened: boolean;
+  resumeAdded: boolean;
+  startedToday: number;
+  nextStartAt: number | null;
+}
+
+export interface AppView {
+  settings: Settings;
+  ai: AiStatus;
+  chromeFound: boolean;
+  resume: Omit<Resume, 'text' | 'path'> | null;
+  savedAnswers: SavedAnswer[];
+  jobs: JobsView;
+  applications: Application[];
+  live: LiveView;
+}

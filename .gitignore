@@ -1,0 +1,14 @@
+node_modules/
+out/
+dist/
+*.log
+.DS_Store
+test/app/pictures/
+site/shots/
+site/.taste-skill/
+# Private working notes and tools
+.claude/
+tasks/
+_prototype/
+grill-summary.md
+operator-state.md
