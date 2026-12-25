@@ -90,16 +90,17 @@ const startArgs = (headless: boolean): string[] =>
   headless ? ['--headless=new', 'about:blank'] : process.platform === 'win32' ? ['--start-minimized', 'about:blank'] : ['--no-startup-window'];
 
 /** `handedOver` means another Chrome already had this profile, so the new one left at once. */
-async function launch(path: string, profileDir: string, headless: boolean): Promise<Chrome | 'handedOver' | null> {
+async function launch(path: string, profileDir: string, headless: boolean, stop: AbortSignal): Promise<Chrome | 'handedOver' | null> {
   const child = spawn(path, [
     `--user-data-dir=${profileDir}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check',
     '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
     '--window-size=1180,900', ...startArgs(headless),
   ], { stdio: 'ignore' });
   child.on('error', () => undefined); // Reported as a start failure.
+  stop.addEventListener('abort', () => child.kill('SIGKILL'), { once: true }); // It may be too stuck to be asked nicely.
   let deadline = Date.now() + START_TIMEOUT_MS;
   let left = false;
-  while (Date.now() < deadline) {
+  while (Date.now() < deadline && !stop.aborted) {
     const reached = await connect(profileDir);
     if (reached) return { ...reached, child: left ? null : child };
     if (!left && child.exitCode !== null) { left = true; deadline = Date.now() + HAND_OVER_MS; }
@@ -112,16 +113,17 @@ async function launch(path: string, profileDir: string, headless: boolean): Prom
 
 /**
  * Opens the person's installed Chrome with a profile that belongs to AppAIed.
- * Chrome is started plainly, so its own password manager and keychain work as usual.
+ * Chrome is started plainly, so its own password manager and keychain work as usual. `stop` ends it at once, started or not.
  */
-export async function startChrome(profileDir: string, headless: boolean): Promise<Chrome> {
+export async function startChrome(profileDir: string, headless: boolean, stop: AbortSignal): Promise<Chrome> {
   mkdirSync(profileDir, { recursive: true });
   const running = await connect(profileDir); // Left open by an earlier run.
   if (running) return { ...running, child: null };
   const path = findChrome();
   if (!path) throw new Problem('chrome_missing', 'I need Google Chrome on this computer to fill in forms. Install it, then try again.');
-  let started = await launch(path, profileDir, headless);
-  if (started === 'handedOver' && await stopUnreachable(profileDir)) started = await launch(path, profileDir, headless);
+  stop.throwIfAborted();
+  let started = await launch(path, profileDir, headless, stop);
+  if (started === 'handedOver' && await stopUnreachable(profileDir) && !stop.aborted) started = await launch(path, profileDir, headless, stop);
   if (started && started !== 'handedOver') return started;
   throw new Problem('chrome_failed', "Chrome didn't start. Close any window AppAIed opened, then try again.");
 }

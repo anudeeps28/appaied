@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { BrowserContext, Page } from 'playwright-core';
 import type { Log } from '../shared/index.ts';
 import { findChrome, isAsleep, startChrome, wake, type Chrome } from './chrome.ts';
@@ -20,8 +21,11 @@ export interface Browser {
   withVisitorPage<T>(url: string, work: (page: Page) => Promise<T>): Promise<T>;
   /** The names of the cookies a site has set, or null when Chrome is not open. Never starts Chrome. */
   cookieNames(url: string): Promise<string[] | null>;
+  /** Closes Chrome for good. Never takes long, because quitting the app waits for it. */
   close(): Promise<void>;
 }
+
+const CLOSE_MS = 3000;
 
 const webOnly = (url: string): string => {
   const { protocol } = new URL(url);
@@ -31,11 +35,14 @@ const webOnly = (url: string): string => {
 
 export function createBrowser(options: { profileDir: string; log: Log; headless?: boolean }): Browser {
   let running: Promise<Chrome> | null = null;
+  const stop = new AbortController();
+  let closed = false;
 
   async function ready(): Promise<{ chrome: Chrome; ctx: BrowserContext }> {
+    if (closed) throw new Error('AppAIed is closing.');
     const alive = running && (await running.catch(() => null))?.browser.isConnected();
     if (!alive) {
-      running = startChrome(options.profileDir, options.headless ?? false);
+      running = startChrome(options.profileDir, options.headless ?? false, stop.signal);
       running.catch(() => { running = null; });
       options.log.write({ step: 'chrome_start' });
     }
@@ -88,10 +95,12 @@ export function createBrowser(options: { profileDir: string; log: Log; headless?
       return ctx ? ctx.cookies(url).then(all => all.map(c => c.name), () => null) : null;
     },
     async close() {
-      const now = await running?.catch(() => null);
+      closed = true;
+      const last = running;
       running = null;
-      if (!now) return;
-      await now.browser.newBrowserCDPSession().then(s => s.send('Browser.close')).catch(() => now.child?.kill());
+      if (!last) return;
+      const asked = last.then(({ browser }) => browser.newBrowserCDPSession()).then(s => s.send('Browser.close')).then(() => true, () => false);
+      if (!await Promise.race([asked, sleep(CLOSE_MS, false)])) stop.abort();
     },
   };
 }
