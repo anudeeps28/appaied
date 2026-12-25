@@ -2,9 +2,9 @@ import { app } from 'electron';
 import electronUpdater from 'electron-updater';
 import type { Log } from './shared/index.ts';
 
-const EVERY_MS = 4 * 60 * 60 * 1000;
+const EVERY_MS = 60 * 60 * 1000;
 
-export interface Updates { start(): void; ready(): string | null; restart(): void }
+export interface Updates { start(): void; check(): void; ready(): string | null; restart(): void }
 
 /** Downloads newer versions from the project's GitHub releases. They install when the app closes, or at once on request. */
 export function createUpdates({ log, onReady }: { log: Log; onReady: () => void }): Updates {
@@ -25,6 +25,7 @@ export function createUpdates({ log, onReady }: { log: Log; onReady: () => void 
       check();
       setInterval(check, EVERY_MS);
     },
+    check: () => { if (app.isPackaged) check(); },
     ready: () => version,
     restart: () => { if (version) autoUpdater.quitAndInstall(true, true); },
   };

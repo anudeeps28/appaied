@@ -22,15 +22,15 @@ function Row({ answer }: { answer: SavedAnswer }) {
 export function AnswersScreen({ view }: { view: AppView }) {
   const { resume, settings, savedAnswers } = view;
   const [style, setStyle] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const replace = async (): Promise<void> => { setBusy(true); await api.chooseResume(); setBusy(false); };
+  const { reading } = view;
+  const busy = reading.startedAt !== null;
   return (
     <main className="page">
       <h1>My answers</h1><p className="muted" style={{ margin: '6px 0 26px', maxWidth: '64ch' }}>I use these to fill in forms. If a form asks something that isn't here, I ask you.</p>
       <div className="split" style={{ gap: '32px 40px' }}>
         <div className="stack" style={{ flex: '3 1 520px', minWidth: 0, gap: 30 }}>{GROUPS.map(([id, name, note]) => <section key={id}><h2>{name}</h2><p className="meta" style={{ margin: '4px 0 10px' }}>{note}</p>{savedAnswers.filter(a => a.group === id).map(a => <Row key={a.id + a.value} answer={a} />)}</section>)}</div>
         <aside className="stack" style={{ flex: '1 1 260px', gap: 14 }}><h2>Files</h2>
-          <div className="panel" style={{ padding: '16px 18px' }}><button className="link" style={{ overflowWrap: 'anywhere' }} onClick={() => void api.openResume()}>{resume?.name}</button><div className="meta" role="status" style={{ margin: '2px 0 12px' }}>{busy ? 'Reading it…' : resume && `Main resume, added ${date(resume.addedAt)}`}</div><button className="plain" disabled={busy} onClick={() => void replace()}>Replace</button></div>
+          <div className="panel" style={{ padding: '16px 18px' }}><button className="link" style={{ overflowWrap: 'anywhere' }} onClick={() => void api.openResume()}>{resume?.name}</button><div className="meta" role="status" style={{ margin: '2px 0 12px' }}>{busy ? 'Reading it…' : resume && `Main resume, added ${date(resume.addedAt)}`}</div><button className="plain" disabled={busy} onClick={() => void api.chooseResume()}>Replace</button>{reading.error && <div className="notice" role="alert" style={{ marginTop: 12 }}><span>{reading.error}</span><button className="plain" onClick={() => void api.rereadResume()}>Try again</button></div>}</div>
           <div className="panel" style={{ padding: '16px 18px' }}><label className="strong" htmlFor="style">Cover letter style</label>
             {style === null ? <><div className="meta" style={{ margin: '2px 0 12px', whiteSpace: 'pre-wrap' }}>{settings.coverLetterStyle}</div><button className="plain" onClick={() => setStyle(settings.coverLetterStyle)}>Edit style</button></>
               : <><p className="meta" style={{ margin: '2px 0 8px' }}>Describe it, or paste a letter you like.</p><textarea id="style" className="field" rows={7} value={style} onChange={e => setStyle(e.target.value)} /><div className="row" style={{ marginTop: 10 }}><button className="plain" onClick={() => { void api.changeSettings({ coverLetterStyle: style }); setStyle(null); }}>Save</button><button className="plain" onClick={() => setStyle(null)}>Cancel</button></div></>}</div>

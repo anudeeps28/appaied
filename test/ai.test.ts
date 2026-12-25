@@ -1,4 +1,8 @@
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, it } from 'vitest';
+import { inEditors } from '../src/ai/locate.ts';
+import { tempDir } from './helpers.ts';
 import { inspect, isDesktopApp, type RunResult } from '../src/ai/inspect.ts';
 
 const said = (stdout: string, code = 0): RunResult => ({ code, stdout, stderr: '' });
@@ -17,6 +21,9 @@ it('calls a version without the sign-in check outdated, not signed out', async (
 it('calls a current version that gives no answer broken', async () => {
   expect((await inspect(program(said('', 1), said('2.1.347 (Claude Code)')))).state).toBe('broken');
 });
+it('calls a program that crashes as it starts broken, not missing', async () => {
+  expect((await inspect(program(said('', 1), said('', 1)))).state).toBe('broken');
+});
 it('does not take another program named claude for Claude Code', async () => {
   expect((await inspect(program(said(''), said('')))).state).toBe('missing');
 });
@@ -30,3 +37,9 @@ it.each([
   ['C:\\Users\\maya\\.local\\bin\\claude.exe', false],
   ['C:\\Users\\maya\\AppData\\Roaming\\npm\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe', false],
 ])('knows the Claude desktop app by where it is: %s', (path, desktop) => expect(isDesktopApp(path)).toBe(desktop));
+
+it('finds the copy inside VS Code, newest first', () => {
+  const home = tempDir();
+  for (const v of ['2.1.99', '2.1.358']) mkdirSync(join(home, '.vscode', 'extensions', `anthropic.claude-code-${v}-darwin-arm64`), { recursive: true });
+  expect(inEditors(home, 'claude').map(p => /code-([\d.]+)/.exec(p)![1])).toEqual(['2.1.358', '2.1.99']);
+});

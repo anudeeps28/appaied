@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import type { Ai } from '../ai/index.ts';
 import type { Browser, FormSession } from '../browser/index.ts';
-import type { Profile } from '../profile/index.ts';
+import { resumeText, type Profile } from '../profile/index.ts';
 import { openDoc, Problem, type Answer, type Application, type Cipher, type Job, type LiveView, type Log } from '../shared/index.ts';
 import { answeredByPerson, decide } from './policy.ts';
 import { Dropped, FormChanged, JobClosed, NeedsPerson, requireForm, requireReviewed, walkForm, type WalkHost } from './walk.ts';
@@ -99,13 +99,13 @@ export function createApplications(options: ApplicationsOptions): Applications {
       const isResume = RESUME.test(field.label) || (!isLetter && files.length === 1 && !OTHER_FILE.test(field.label));
       if (isResume) fileAnswers.push({ ...base, value: resume.name, source: 'resume', open: false });
       else if (isLetter) {
-        const text = await writeLetter(ai, { job: app.job, resume: resume.text, style: profile.settings().coverLetterStyle });
+        const text = await writeLetter(ai, { job: app.job, resume: resumeText(resume), style: profile.settings().coverLetterStyle });
         fileAnswers.push({ ...base, value: text, source: 'ai_written', sure: false, open: false });
       } else if (field.required) throw new NeedsPerson('stuck', `The form needs a file I don't have: "${field.label}".`);
       else fileAnswers.push(base);
     }
     if (rest.length === 0) return fileAnswers;
-    const proposals = await proposeAnswers(ai, { job: app.job, resume: resume.text, saved: profile.answers(), fields: rest });
+    const proposals = await proposeAnswers(ai, { job: app.job, resume: resumeText(resume), saved: profile.answers(), fields: rest });
     return [...fileAnswers, ...rest.map(f => decide(f, step, proposals.get(f.key), profile.answers()))];
   }
 

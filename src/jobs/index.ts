@@ -1,25 +1,24 @@
 import { join } from 'node:path';
 import type { Ai } from '../ai/index.ts';
 import type { Browser } from '../browser/index.ts';
-import type { Profile } from '../profile/index.ts';
-import { openDoc, Problem, type Cipher, type Job, type JobsView, type Log, type Site, type SiteNotice } from '../shared/index.ts';
+import { resumeText, type Profile } from '../profile/index.ts';
+import { openDoc, Problem, type AccountSite, type AccountView, type Cipher, type Job, type JobsView, type Log, type Site, type SiteNotice } from '../shared/index.ts';
 import { readGreenhouse, searchGreenhouse } from './greenhouse.ts';
-import { IndeedNotConnected, searchIndeed } from './indeed.ts';
-import { LINKEDIN_LOGIN, searchLinkedIn, SiteNeedsPerson } from './linkedin.ts';
-import { rank, readWant, sameJob, toJob, withinLimits, type Listing, type Want } from './match.ts';
-
-export { LINKEDIN_LOGIN };
+import { ACCOUNTS, waitForSignIn } from './accounts.ts';
+import { searchIndeed } from './indeed.ts';
+import { searchLinkedIn, SiteNeedsPerson } from './linkedin.ts';
+import { nextCheck, CHECK_HOURS, sameDay } from './schedule.ts';
+import { JOBS_PER_SITE, rank, readWant, sameJob, toJob, withinLimits, type Listing, type Want } from './match.ts';
 
 const STRONG = 70;
 const KEEP = 35;
-const MAX_RANKED = 20;
 const INBOX_PER_DAY = 8;
-const LINKEDIN_PER_DAY = 4;
-const HOUR = 3_600_000;
-const DAY = 24 * HOUR;
+/** For each of LinkedIn and Indeed, whose rules don't allow this. Searches the person starts count too. */
+const CHECKS_PER_DAY = CHECK_HOURS.length;
+const DAY = 86_400_000;
 const FORGET_AFTER = 30 * DAY;
 
-interface JobsData { jobs: Job[]; seen: string[]; lastCheckAt: number | null; lastCheckFound: number; linkedInChecks: number[]; want: { text: string; value: Want } | null }
+interface JobsData { jobs: Job[]; seen: string[]; lastCheckAt: number | null; lastCheckFound: number; linkedInChecks: number[]; indeedChecks?: number[]; signedIn?: AccountSite[]; want: { text: string; value: Want } | null }
 
 export interface Jobs {
   view(): JobsView;
@@ -30,6 +29,9 @@ export interface Jobs {
   approve(ids: string[]): Job[];
   skip(id: string): void;
   undo(id: string): void;
+  signIn(site: AccountSite): Promise<void>;
+  saidSignedIn(site: AccountSite): void;
+  openSite(site: AccountSite): Promise<void>;
   start(): void;
   stop(): void;
   onChange(listener: () => void): void;
@@ -41,6 +43,8 @@ export function createJobs(options: { dir: string; cipher: Cipher; ai: Ai; brows
     { jobs: [], seen: [], lastCheckAt: null, lastCheckFound: 0, linkedInChecks: [], want: null }, error => log.write({ step: 'jobs_unreadable', error }));
   let listeners: (() => void)[] = [];
   let state = { checking: false, searching: false, searched: false, lastQuery: '', notices: [] as SiteNotice[], error: '' };
+  let signingIn: Partial<Record<AccountSite, { said: boolean }>> = {};
+  let signInErrors: Partial<Record<AccountSite, string>> = {};
   let timer: NodeJS.Timeout | null = null;
   const changed = (): void => listeners.forEach(l => l());
   const set = (change: Partial<typeof state>): void => { state = { ...state, ...change }; changed(); };
@@ -53,32 +57,36 @@ export function createJobs(options: { dir: string; cipher: Cipher; ai: Ai; brows
     if (keep && cached?.text === text) return cached.value;
     const { place, lowestPay } = profile.settings();
     const value = await readWant(ai, text, { place, lowestPay });
-    if (keep) doc.update(d => ({ ...d, want: { text, value } }));
+    if (keep) doc.update(d => ({ ...d, want: { text, value }, seen: [] })); // Looking for something else: every job deserves a fresh look.
     return value;
   }
 
   /** Asks every site that is turned on. One site failing never stops the others. */
-  async function gather(want: Want, automatic: boolean): Promise<Listing[]> {
+  async function gather(want: Want, automatic: boolean, known: (id: string) => boolean): Promise<Listing[]> {
     const { sites, greenhouseBoards, riskAccepted } = profile.settings();
     const notices: SiteNotice[] = [];
     const attempt = async (site: Site, on: boolean, work: () => Promise<Listing[]>): Promise<Listing[]> => {
       if (!on) return [];
       try {
         const found = await work();
-        log.write({ step: 'search', site, note: `${found.length} found` });
+        log.write({ step: 'search', site, note: `${found.length} found${site === 'Greenhouse' ? '' : `, ${found.filter(l => l.description).length} read`}` });
         return found;
       } catch (error) {
         log.write({ step: 'search_failed', site, error });
-        if (error instanceof SiteNeedsPerson) notices.push({ site, text: 'LinkedIn stopped letting me look without signing in, so I left it for now.', action: null });
-        else if (error instanceof IndeedNotConnected) notices.push({ site, text: "Indeed isn't connected to Claude yet, so I skipped it.", action: 'connect' });
-        else notices.push({ site, text: `I couldn't search ${site} this time.`, action: null });
+        if (error instanceof SiteNeedsPerson) notices.push({ site, text: `${site} wants to check that you're a person. Open it, do the check, then press Check now.`, open: site === 'Indeed' ? 'indeed' : 'linkedin' });
+        else notices.push({ site, text: `I couldn't search ${site} this time. I'll try again at the next check.`, open: null });
         return [];
       }
     };
-    const recent = doc.get().linkedInChecks.filter(t => Date.now() - t < DAY);
-    const linkedInOn = sites.linkedin && riskAccepted && recent.length < LINKEDIN_PER_DAY;
-    if (sites.linkedin && riskAccepted && !linkedInOn && !automatic) notices.push({ site: 'LinkedIn', text: "I've searched LinkedIn 4 times in the last day, so I'm leaving it for now.", action: null });
-    if (linkedInOn) doc.update(d => ({ ...d, linkedInChecks: [...recent, Date.now()] }));
+    /** Counts this search against the site's daily limit, or says why it is left out. */
+    const mayAsk = (site: AccountSite, key: 'linkedInChecks' | 'indeedChecks'): boolean => {
+      if (!sites[site] || !riskAccepted) return false;
+      const recent = (doc.get()[key] ?? []).filter(t => sameDay(t, Date.now()));
+      if (recent.length < CHECKS_PER_DAY) { doc.update(d => ({ ...d, [key]: [...recent, Date.now()] })); return true; }
+      notices.push({ site: ACCOUNTS[site].name, text: `I've searched ${ACCOUNTS[site].name} ${CHECKS_PER_DAY} times today, so I'm leaving it until tomorrow.`, open: null });
+      return false;
+    };
+    const hours = automatic ? 24 : 168;
     const lists = await Promise.all([
       attempt('Greenhouse', sites.greenhouse, async () => {
         const { found, failed } = await searchGreenhouse(greenhouseBoards, want);
@@ -86,8 +94,8 @@ export function createJobs(options: { dir: string; cipher: Cipher; ai: Ai; brows
         if (failed.length) log.write({ step: 'boards_failed', site: 'Greenhouse', note: failed.join(', ') });
         return found;
       }),
-      attempt('LinkedIn', linkedInOn, () => searchLinkedIn(browser, want, automatic ? 24 : 168)),
-      attempt('Indeed', sites.indeed, () => searchIndeed(ai, want)),
+      attempt('LinkedIn', mayAsk('linkedin', 'linkedInChecks'), () => searchLinkedIn(browser, want, hours, known)),
+      attempt('Indeed', mayAsk('indeed', 'indeedChecks'), () => searchIndeed(browser, want, hours, known)),
     ]);
     set({ notices });
     return lists.flat();
@@ -97,22 +105,25 @@ export function createJobs(options: { dir: string; cipher: Cipher; ai: Ai; brows
     const resume = profile.resume();
     if (!resume) throw new Error('Add your resume first, so I can tell which jobs fit.');
     const want = await wantFor(text, origin === 'auto');
-    const found = await gather(want, origin === 'auto');
     const { jobs, seen } = doc.get();
-    const fresh = found
+    const found = await gather(want, origin === 'auto', id => origin === 'auto' && seen.includes(id));
+    const fitting = found
       .filter((l, i) => found.findIndex(o => o.id === l.id || sameJob(o, l)) === i)
       .filter(l => !(origin === 'auto' ? seen.includes(l.id) || jobs.some(j => sameJob(j, l)) : jobs.some(j => (j.id === l.id || sameJob(j, l)) && j.status !== 'found')))
       .filter(l => withinLimits(l, want))
-      .sort((a, b) => (b.postedAt ?? Date.now()) - (a.postedAt ?? Date.now()))
-      .slice(0, MAX_RANKED);
+      .sort((a, b) => (b.postedAt ?? Date.now()) - (a.postedAt ?? Date.now()));
+    const fresh = fitting
+      .filter((l, i, all) => all.slice(0, i).filter(o => o.site === l.site).length < JOBS_PER_SITE);
     const read = await Promise.all(fresh.map(l => (l.site === 'Greenhouse' ? readGreenhouse(l).catch(() => l) : l)));
     const usable = read.filter(l => withinLimits(l, want));
-    const ranked = usable.length ? await rank(ai, { want: text, resume: resume.text, skipped: jobs.filter(j => j.status === 'skipped').slice(-25).map(j => `${j.title}, ${j.company}`), listings: usable }) : [];
+    const ranked = usable.length ? await rank(ai, { want: text, resume: resumeText(resume), skipped: jobs.filter(j => j.status === 'skipped').slice(-25).map(j => `${j.title}, ${j.company}`), listings: usable }) : [];
+    // These get another turn at the next check: there was no room for them, or Claude gave no answer about them.
+    const later = [...fitting.filter(l => !fresh.includes(l)), ...usable.filter(l => !ranked.some(r => r.id === l.id))].map(l => l.id);
     const scoreOf = (l: Listing): number => ranked.find(r => r.id === l.id)?.score ?? 0;
     const today = jobs.filter(j => j.strong && j.origin === 'auto' && Date.now() - j.foundAt < DAY).length;
     let room = Math.max(0, INBOX_PER_DAY - today);
     const added = usable.filter(l => scoreOf(l) >= (origin === 'auto' ? KEEP : 0)).sort((a, b) => scoreOf(b) - scoreOf(a)).map(l => {
-      const strong = origin === 'auto' && scoreOf(l) >= STRONG && room > 0;
+      const strong = origin === 'auto' && scoreOf(l) >= STRONG && l.description !== '' && room > 0;
       if (strong) room -= 1;
       return toJob(l, ranked.find(r => r.id === l.id), { origin, strong, status: strong ? 'inbox' : 'found' });
     });
@@ -120,16 +131,15 @@ export function createJobs(options: { dir: string; cipher: Cipher; ai: Ai; brows
       ...d,
       // A new one-time search replaces the last one's untouched results.
       jobs: [...added, ...d.jobs.filter(j => !added.some(a => a.id === j.id) && !(origin === 'manual' && j.origin === 'manual' && j.status === 'found') && (j.status !== 'found' || Date.now() - j.foundAt < FORGET_AFTER))],
-      seen: origin === 'auto' ? [...new Set([...d.seen, ...usable.map(l => l.id)])].slice(-5000) : d.seen,
+      seen: origin === 'auto' ? [...new Set([...d.seen, ...found.map(l => l.id).filter(id => !later.includes(id))])].slice(-5000) : d.seen,
     }));
     return added.filter(j => j.strong).length;
   }
 
   const nextCheckAt = (): number | null => {
-    const { checksOn, everyHours, setupDone } = profile.settings();
+    const { checksOn, setupDone } = profile.settings();
     if (!checksOn || !setupDone) return null;
-    const last = doc.get().lastCheckAt;
-    return last === null ? Date.now() : last + everyHours * HOUR;
+    return nextCheck(doc.get().lastCheckAt);
   };
 
   async function check(): Promise<void> {
@@ -147,8 +157,41 @@ export function createJobs(options: { dir: string; cipher: Cipher; ai: Ai; brows
     }
   }
 
+  const account = (site: AccountSite): AccountView =>
+    ({ state: signingIn[site] ? 'waiting' : doc.get().signedIn?.includes(site) ? 'in' : 'out', error: signInErrors[site] ?? '' });
+
+  async function signIn(site: AccountSite): Promise<void> {
+    if (signingIn[site]) return browser.openForPerson(ACCOUNTS[site].login); // They closed the page, or lost it.
+    const mine = { said: false };
+    const { name } = ACCOUNTS[site];
+    signingIn = { ...signingIn, [site]: mine };
+    signInErrors = { ...signInErrors, [site]: '' };
+    changed();
+    let error = '';
+    try {
+      const result = await waitForSignIn(browser, site, () => mine.said);
+      log.write({ step: `sign_in_${site}`, note: result });
+      if (result === 'in') {
+        doc.update(d => ({ ...d, signedIn: [...new Set([...(d.signedIn ?? []), site])] }));
+        // The person pressed Sign in under the sentence that says what the risk is.
+        profile.changeSettings({ riskAccepted: true, sites: { ...profile.settings().sites, [site]: true } });
+      } else error = result === 'closed' ? `The Chrome window closed before you were signed in to ${name}.` : `I didn't see a sign-in to ${name}. Try again when you're ready.`;
+    } catch (cause) {
+      log.write({ step: `sign_in_${site}`, error: cause });
+      error = cause instanceof Problem ? cause.message : `I couldn't open ${name}. Check your internet connection, then try again.`;
+    } finally {
+      const { [site]: _done, ...others } = signingIn;
+      signingIn = others;
+      signInErrors = { ...signInErrors, [site]: error };
+      changed();
+    }
+  }
+
   return {
-    view: () => ({ ...state, jobs: doc.get().jobs, lastCheckAt: doc.get().lastCheckAt, lastCheckFound: doc.get().lastCheckFound, nextCheckAt: nextCheckAt() }),
+    signIn,
+    saidSignedIn: site => { const waiting = signingIn[site]; if (waiting) waiting.said = true; },
+    openSite: site => browser.openForPerson(ACCOUNTS[site].home),
+    view: () => ({ ...state, accounts: { linkedin: account('linkedin'), indeed: account('indeed') }, jobs: doc.get().jobs, lastCheckAt: doc.get().lastCheckAt, lastCheckFound: doc.get().lastCheckFound, nextCheckAt: nextCheckAt(), checkHours: CHECK_HOURS }),
     check,
     async search(query) {
       if (state.checking || state.searching) return;

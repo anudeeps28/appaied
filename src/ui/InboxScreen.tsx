@@ -12,7 +12,7 @@ const DONE: Record<Did, [string, string]> = {
   answer: ['Got it, finishing the form', 'You will see it here again for a last look before it goes out.'],
   apply: ['On it', 'I will fill in the form and bring it back here before anything is sent.'],
   skip: ['Skipped', "You won't see this job again, and I'll look for fewer like it."],
-  drop: ['Dropped', 'Nothing was sent.'],
+  drop: ['Left out', 'Nothing was sent to this company.'],
   marked: ['Marked as sent', 'It is now in Applications.'],
   retry: ['Trying again', 'It will come back here before anything is sent.'],
 };
@@ -50,7 +50,7 @@ function Question({ item, act }: { item: Item; act: (did: Did, remembered?: bool
         </div>
         <p className="meta">{done} of {app.answers.length} fields are done. Once your questions are answered I finish the form, then it comes back here for a last look.</p>
       </div>
-      <Foot main="Send answer" off={!answer} go={() => void send()} other="Drop this job" goOther={() => { void api.drop(app.id); act('drop'); }} hint={answer ? '' : 'Pick an answer or type your own.'} />
+      <Foot main="Send answer" off={!answer} go={() => void send()} other="Don't apply" goOther={() => { void api.drop(app.id); act('drop'); }} hint={answer ? '' : 'Pick an answer or type your own.'} />
     </>
   );
 }
@@ -72,8 +72,8 @@ function Ready({ item, act }: { item: Item; act: (did: Did) => void }) {
       </div>
       <footer className="foot">
         <button className="primary" disabled={busy || open > 0} onClick={() => { act('submit'); void api.submit(app.id); }}>{busy ? 'Submitting…' : 'Submit application'}</button>
-        <button className="plain" disabled={busy} onClick={() => { void api.drop(app.id); act('drop'); }}>Not this one</button>
-        <span className="meta grow" role="status">{busy ? 'Reopening the form and sending your answers.' : open ? `${plural(open, 'thing')} above still ${open === 1 ? 'needs' : 'need'} you.` : 'Goes out from AppAIed’s browser, signed in as you.'}</span>
+        <button className="plain" disabled={busy} onClick={() => { void api.drop(app.id); act('drop'); }}>Don't send</button>
+        <span className="meta grow" role="status">{busy ? 'Reopening the form and sending your answers.' : open ? `${plural(open, 'thing')} above still ${open === 1 ? 'needs' : 'need'} you.` : 'This sends it to the company.'}</span>
       </footer>
     </>
   );
@@ -110,7 +110,7 @@ function Help({ item, act }: { item: Item; act: (did: Did) => void }) {
         {!waiting && <button className="primary" onClick={() => void api.openInBrowser(app.id)}>Open and do it myself</button>}
         {!waiting && <button className="plain" onClick={() => { void api.markSent(app.id); act('marked'); }}>It was sent</button>}
         {!waiting && <button className="plain" onClick={() => { act('retry'); void api.retry(app.id); }}>{app.maybeSent || app.pressed ? "It wasn't sent, try again" : 'Try again'}</button>}
-        <button className="plain" onClick={drop}>Drop this job</button>
+        <button className="plain" onClick={drop}>Don't apply</button>
       </footer>
     </>
   );

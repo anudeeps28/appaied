@@ -49,7 +49,7 @@ export function ApplyingScreen({ view, go }: { view: AppView; go: (s: Screen) =>
             {queue.map((a, i) => <li key={a.id}><span style={{ fontWeight: 600 }}>{a.job.title}</span><span className="meta" style={{ display: 'block' }}>{a.job.company}{i === 0 && !paused ? (full && !a.resumed ? ', starts tomorrow' : a.resumed || minutes <= 0 ? ', starts soon' : `, starts in about ${minutes} min`) : ''}</span></li>)}
             {waiting.map(a => <li key={a.id}><span style={{ fontWeight: 600 }}>{a.job.title}</span><span className="meta" style={{ display: 'block' }}>{a.job.company}</span><span style={{ display: 'block', margin: '8px 0' }}><span className="yellow" style={{ fontSize: 14 }}>{a.error}</span></span><button className="plain" onClick={() => { void api.openInBrowser(a.id); go('inbox'); }}>Open and do it myself</button></li>)}
             {queue.length + waiting.length === 0 && <li className="muted">Nothing is waiting.</li>}</ul></div>
-          <p className="meta">{live.startedToday} of {settings.dailyLimit} for today. I leave gaps between forms so sites aren't flooded. <button className="link" onClick={() => go('setup')}>Change limit</button></p>
+          <p className="meta">I've started {live.startedToday} of up to {settings.dailyLimit} forms today, with a gap between them. <button className="link" onClick={() => go('setup')}>Change limit</button></p>
         </section>
       </div>
     </main>

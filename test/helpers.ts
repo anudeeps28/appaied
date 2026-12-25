@@ -43,7 +43,8 @@ export function fakeProfile(dir: string, work = 'Yes'): Profile {
   let answers: SavedAnswer[] = [{ id: 's1', group: 'work', question: 'Can you legally work in the US?', value: work, alwaysAsk: false }];
   return {
     settings: () => ({ dailyLimit: 10, coverLetterStyle: 'Plain', setupDone: true }) as Settings,
-    resume: () => ({ name: 'Maya-Rao-resume.pdf', path, text: 'Maya Rao, analyst', addedAt, summary: '' }),
+    resume: () => ({ name: 'Maya-Rao-resume.pdf', path, text: 'Maya Rao, analyst', addedAt, summary: '', facts: null }),
+    reading: () => ({ startedAt: null, error: '' }), rereadResume: async () => undefined, fillInMyself: () => undefined, changeFacts: () => undefined,
     answers: () => answers,
     remember: (question, value) => { answers = [...answers, { id: question, group: 'work', question, value, alwaysAsk: false }]; },
     changeSettings: () => undefined, addResume: async () => { addedAt += 1; }, changeAnswer: () => undefined, removeAnswer: () => undefined, onChange: () => undefined,

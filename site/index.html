@@ -122,14 +122,14 @@
   <section class="section" id="jobs" aria-labelledby="jobs-h">
     <div class="wrap">
       <div class="grid">
-        <h2 class="span-5" id="jobs-h">Job search on a schedule you set</h2>
-        <p class="span-6 start-7">It looks through a list of companies that post jobs on Greenhouse, every hour, every 2 hours or once a day. Found a job yourself? Paste the link and it fills in that form too.</p>
+        <h2 class="span-5" id="jobs-h">Job search five times a day</h2>
+        <p class="span-6 start-7">It looks through a list of companies that post jobs on Greenhouse, and on LinkedIn and Indeed once you sign in. It checks at 8 am, 11 am, 2 pm, 5 pm and 8 pm, in the background, and reads each new job in full. Found a job yourself? Paste the link and it fills in that form too.</p>
       </div>
-      <div class="ui ap ap--app" style="margin-top:var(--s-7)" role="img" aria-label="The Find jobs screen: automatic checks every 2 hours, what to look for, and a list of matching jobs with two picked">
+      <div class="ui ap ap--app" style="margin-top:var(--s-7)" role="img" aria-label="The Find jobs screen: automatic checks five times a day, what to look for, and a list of matching jobs with two picked">
         <div class="rail"><span class="word">App<span>AI</span>ed</span><span class="n"><svg viewBox="0 0 24 24"><path d="M4 13l2.5-8h11L20 13v6H4zM4 13h5l1.2 2.5h3.6L15 13h5"/></svg>Inbox<span class=count>3</span></span><span class="n on"><svg viewBox="0 0 24 24"><path d="M17.5 11a6.5 6.5 0 11-13 0 6.5 6.5 0 0113 0zM16 16l4.5 4.5"/></svg>Find jobs</span><span class="n"><svg viewBox="0 0 24 24"><path d="M5 4.5h14a2 2 0 012 2v11a2 2 0 01-2 2H5a2 2 0 01-2-2v-11a2 2 0 012-2zM3 9h18M8 14h5"/></svg>Applying now</span><span class="n"><svg viewBox="0 0 24 24"><path d="M4 6.5l1.5 1.5L8 5M4 13l1.5 1.5L8 11.5M4 19.5l1.5 1.5L8 18M12 6.5h8M12 13h8M12 19.5h8"/></svg>Applications</span><span class="n"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/></svg>My answers</span></div>
         <div class="page" aria-hidden="true">
           <div class="t">Find jobs</div>
-          <div class="panel-a watch"><div class="row spread"><div><div class="t2">I’m looking for jobs for you</div><div class="m">Last check at 6:00 pm found 3 good ones. Next check at 8:00 pm.</div></div><div class="ctl hide-p"><b class="hide-m">Check</b><span class="field">Every 2 hours</span><span class="plain hide-m">Check now</span><span class="plain">Pause</span></div></div>
+          <div class="panel-a watch"><div class="row spread"><div><div class="t2">I’m looking for jobs for you</div><div class="m">Last check at 5:00 pm found 3 good ones. Next check at 8:00 pm.</div></div><div class="ctl hide-p"><span class="plain hide-m">Check now</span><span class="plain">Pause</span></div></div>
             <div class="field" style="margin-top:14px">Data analyst, Indianapolis or remote</div></div>
           <div class="panel-a">
             <div class="job on"><span><span class="tick on"></span><span><b>Data Analyst</b><span class="m">Northlake Health, Indianapolis</span></span></span><span class="hide-p">SQL and dashboards. Close to what you asked for.</span><span>$78,000 to $92,000<span class="s hide-p" style="display:block">Company site, today</span></span></div>
@@ -217,7 +217,7 @@
       <div class="faq faq--two">
         <div class="faq__item"><h3>What is the price?</h3><p>AppAIed is free. You pay Anthropic for Claude, through your own Claude plan or API key.</p></div>
         <div class="faq__item"><h3>Which job forms does it fill in?</h3><p>Greenhouse, Lever and Ashby forms have been filled in as a test, but no real application has been sent yet. Workday often needs you to sign in or pass a check first.</p></div>
-        <div class="faq__item"><h3>Does it find jobs on LinkedIn and Indeed?</h3><p>LinkedIn search runs without signing in. Applying there needs your sign-in and is untried. Indeed is untried. Both are off by default: their rules don’t allow automated tools, and your account could be limited.</p></div>
+        <div class="faq__item"><h3>Does it find jobs on LinkedIn and Indeed?</h3><p>Yes. You sign in to each one once, in the app’s own Chrome window. Both are off until you do, because their rules don’t allow automated tools and your account could be limited. Filling in forms on them is still untried on real jobs.</p></div>
         <div class="faq__item"><h3>Why does it need Claude Code?</h3><p>It connects the app to your own Claude account, which prepares your answers. If you don’t have <a class="text-link" href="https://code.claude.com/docs/en/quickstart">Claude Code</a>, the app installs it for you and opens the sign-in page.</p></div>
         <div class="faq__item"><h3>How do I update the app?</h3><p>It updates itself: new versions download in the background and install when you close the app. If you have version 0.1.0, download the app again once. Your data stays.</p></div>
         <div class="faq__item"><h3>Is the app open source?</h3><p>Yes, under the MIT licence. Read the code <a class="text-link" href="https://github.com/anudeeps28/appaied">on GitHub</a>.</p></div>

@@ -68,14 +68,21 @@ it('goes from setup to a sent application, and sends nothing before the click', 
   await page.getByText('Ready', { exact: true }).waitFor();
   await shot('1-setup-ai');
   await button('Continue').click();
-  expect(await page.getByRole('checkbox', { name: /^LinkedIn/ }).isDisabled()).toBe(true);
+  await button('Sign in to Indeed').waitFor();
   await shot('1-setup-sites');
   await button('Continue').click();
   await button('Choose a file').click();
-  await page.getByText('I found 2 jobs').waitFor();
+  await page.getByText("Here's what I found.").waitFor();
+  await page.getByText('Data Analyst, Riverbend Clinic').waitFor();
+  expect(await page.getByLabel('Email').inputValue()).toBe('maya.rao@example.com');
+  await button('Remove Excel').click();
+  await page.getByText('Excel').waitFor({ state: 'detached' });
+  await page.screenshot({ path: join(shots, '1-setup-resume.png'), fullPage: true });
   await button('Continue').click();
-  await page.getByLabel('What kind of work?').fill('Data analyst');
-  await page.getByLabel('Where?').fill('Indianapolis or remote');
+  expect(await page.getByLabel('What kind of work?').inputValue()).toBe('Data analyst or reporting analyst');
+  expect(await page.getByLabel(/^Where/).inputValue()).toBe('Indianapolis, Indiana');
+  await shot('1-setup-want');
+  await page.getByLabel(/^Where/).fill('Indianapolis or remote');
   await button('Find my first jobs').click();
 
   await button('Search yourself').click();

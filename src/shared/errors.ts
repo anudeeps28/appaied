@@ -1,4 +1,4 @@
-export type ProblemCode = 'ai_missing' | 'ai_signed_out' | 'ai_limit' | 'ai_failed' | 'offline' | 'chrome_missing' | 'chrome_failed';
+export type ProblemCode = 'ai_missing' | 'ai_signed_out' | 'ai_limit' | 'ai_failed' | 'offline' | 'chrome_missing' | 'chrome_failed' | 'resume_unreadable';
 
 /** A problem with a message that is safe and useful to show to the person. */
 export class Problem extends Error {

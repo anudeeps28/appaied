@@ -106,15 +106,29 @@ export interface Settings {
   lowestPay: string;
   want: string;
   dailyLimit: number;
-  everyHours: 1 | 2 | 24;
   checksOn: boolean;
   sites: { indeed: boolean; linkedin: boolean; greenhouse: boolean };
   riskAccepted: boolean;
+  /** The person said yes to sending error reports. */
+  sendReports: boolean;
   greenhouseBoards: string[];
   coverLetterStyle: string;
 }
 
-export interface Resume { name: string; path: string; text: string; addedAt: number; summary: string }
+/** What Claude found in the resume, shown to the person so they can put it right. */
+export interface ResumeFacts { jobs: string[]; schools: string[]; skills: string[]; kind: string; place: string }
+
+export interface Resume { name: string; path: string; text: string; addedAt: number; summary: string; facts: ResumeFacts | null;
+  /** What the person added to or took out of the lists read from it. */
+  corrections?: { added: string[]; removed: string[] };
+}
+
+/** Reading a resume, as it happens. `error` stays until the next try. */
+export interface ResumeReading { startedAt: number | null; error: string }
+
+/** Sites that need the person's own account to apply. */
+export type AccountSite = 'linkedin' | 'indeed';
+export interface AccountView { state: 'out' | 'waiting' | 'in'; error: string }
 
 export interface AiStatus {
   /** missing: no Claude Code here. outdated: too old to use. broken: here, but it does not start or answer. */
@@ -123,7 +137,7 @@ export interface AiStatus {
   checkedAt: number | null;
 }
 
-export interface SiteNotice { site: Site; text: string; action: 'sign_in' | 'connect' | null }
+export interface SiteNotice { site: Site; text: string; open: AccountSite | null }
 
 export interface JobsView {
   jobs: Job[];
@@ -134,7 +148,10 @@ export interface JobsView {
   lastCheckAt: number | null;
   lastCheckFound: number;
   nextCheckAt: number | null;
+  /** The hours of the day when automatic checks run. */
+  checkHours: number[];
   notices: SiteNotice[];
+  accounts: Record<AccountSite, AccountView>;
   error: string;
 }
 
@@ -154,7 +171,10 @@ export interface AppView {
   chromeFound: boolean;
   /** A newer version that is downloaded and waiting for a restart. */
   update: string | null;
+  /** Whether this build can send error reports, so whether to ask. */
+  canReport: boolean;
   resume: Omit<Resume, 'text' | 'path'> | null;
+  reading: ResumeReading;
   savedAnswers: SavedAnswer[];
   jobs: JobsView;
   applications: Application[];

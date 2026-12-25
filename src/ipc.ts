@@ -6,17 +6,21 @@ const id = z.string().min(1).max(300);
 const text = z.string().max(20_000);
 const settings = z.object({
   setupDone: z.boolean(), kind: text, place: text, lowestPay: text, want: text,
-  dailyLimit: z.number().int().min(1).max(20), everyHours: z.union([z.literal(1), z.literal(2), z.literal(24)]), checksOn: z.boolean(),
-  sites: z.object({ indeed: z.boolean(), linkedin: z.boolean(), greenhouse: z.boolean() }), riskAccepted: z.boolean(),
+  dailyLimit: z.number().int().min(1).max(20), checksOn: z.boolean(),
+  sites: z.object({ indeed: z.boolean(), linkedin: z.boolean(), greenhouse: z.boolean() }), riskAccepted: z.boolean(), sendReports: z.boolean(),
   greenhouseBoards: z.array(z.string().regex(/^[\w-]{1,60}$/)).max(300), coverLetterStyle: text,
 }).partial().strict();
 
-type Calls = Omit<Api, 'onView' | 'onPicture'>;
+const lines = z.array(z.string().max(300)).max(100);
+const facts = z.object({ jobs: lines, schools: lines, skills: lines, kind: text, place: text }).partial().strict();
+const account = z.enum(['linkedin', 'indeed']);
+
+type Calls = Omit<Api, 'onView' | 'onPicture' | 'onInbox'>;
 
 /** The shape of every call the screens may make. Anything else is refused. */
 const inputs: { [K in keyof Calls]: z.ZodType<Parameters<Calls[K]>> } = {
-  view: z.tuple([]), checkAi: z.tuple([]), signInToAi: z.tuple([]), installAi: z.tuple([]), restartToUpdate: z.tuple([]), openHelp: z.tuple([z.enum(['claude', 'connect_indeed', 'chrome'])]),
-  chooseResume: z.tuple([]), openResume: z.tuple([]), changeSettings: z.tuple([settings]), signInTo: z.tuple([z.enum(['linkedin', 'indeed'])]),
+  view: z.tuple([]), checkAi: z.tuple([]), signInToAi: z.tuple([]), installAi: z.tuple([]), restartToUpdate: z.tuple([]), openHelp: z.tuple([z.enum(['claude', 'chrome'])]),
+  chooseResume: z.tuple([]), rereadResume: z.tuple([]), fillInMyself: z.tuple([]), changeFacts: z.tuple([facts]), openResume: z.tuple([]), changeSettings: z.tuple([settings]), signInTo: z.tuple([account]), saidSignedIn: z.tuple([account]), openSite: z.tuple([account]),
   changeAnswer: z.tuple([id, z.object({ value: text.optional(), alwaysAsk: z.boolean().optional() }).strict()]), removeAnswer: z.tuple([id]),
   checkNow: z.tuple([]), search: z.tuple([z.string().trim().min(1).max(500)]), applyToLink: z.tuple([z.url({ protocol: /^https?$/ })]),
   applyTo: z.tuple([z.array(id).min(1).max(100)]), skipJob: z.tuple([id]), undoJob: z.tuple([id]),

@@ -1,7 +1,7 @@
-import type { ChildProcess } from 'node:child_process';
-import type { Browser as PwBrowser, Page } from 'playwright-core';
+import type { BrowserContext, Page } from 'playwright-core';
 import type { Log } from '../shared/index.ts';
-import { findChrome, startChrome } from './chrome.ts';
+import { findChrome, isAsleep, startChrome, wake, type Chrome } from './chrome.ts';
+import { quietPage, visitorContext, type Look } from './quiet.ts';
 import { createSession, type FormSession } from './session.ts';
 
 export { matchOption, samePlace } from './rules.ts';
@@ -10,13 +10,16 @@ export type { Page } from 'playwright-core';
 
 export interface Browser {
   chromeFound(): boolean;
+  /** Opens a form behind the person's other windows. */
   openForm(url: string): Promise<FormSession>;
   /** Opens a page for the person to use themselves, and leaves it open. */
   openForPerson(url: string): Promise<void>;
-  /** Runs `work` on a page of its own and closes it afterwards. */
+  /** Runs `work` on a minimized page of its own and closes it afterwards. */
   withPage<T>(url: string, work: (page: Page) => Promise<T>): Promise<T>;
   /** The same, but as a visitor nobody knows: none of the person's sign-ins, and nothing kept afterwards. */
   withVisitorPage<T>(url: string, work: (page: Page) => Promise<T>): Promise<T>;
+  /** The names of the cookies a site has set, or null when Chrome is not open. Never starts Chrome. */
+  cookieNames(url: string): Promise<string[] | null>;
   close(): Promise<void>;
 }
 
@@ -27,24 +30,31 @@ const webOnly = (url: string): string => {
 };
 
 export function createBrowser(options: { profileDir: string; log: Log; headless?: boolean }): Browser {
-  let running: Promise<{ browser: PwBrowser; child: ChildProcess | null }> | null = null;
+  let running: Promise<Chrome> | null = null;
 
-  async function context() {
+  async function ready(): Promise<{ chrome: Chrome; ctx: BrowserContext }> {
     const alive = running && (await running.catch(() => null))?.browser.isConnected();
     if (!alive) {
       running = startChrome(options.profileDir, options.headless ?? false);
       running.catch(() => { running = null; });
       options.log.write({ step: 'chrome_start' });
     }
-    const { browser } = await running!;
-    const ctx = browser.contexts()[0];
+    const chrome = await running!;
+    const ctx = chrome.browser.contexts()[0];
     if (!ctx) throw new Error('Chrome has no window to work in.');
-    return ctx;
+    // The person may have closed its last window since.
+    await ctx.cookies('https://www.google.com').catch(error => { if (isAsleep(error)) return wake(chrome.address); throw error; });
+    return { chrome, ctx };
   }
 
-  async function open(url: string): Promise<Page> {
+  /** A quiet window that can't be opened is no reason to stop: an ordinary one does the same work. */
+  const newPage = ({ browser }: Chrome, ctx: BrowserContext, look: Look, contextId?: string): Promise<Page> => (look === 'front' ? ctx.newPage()
+    : quietPage(browser, ctx, contextId, look).catch(error => { options.log.write({ step: 'quiet_window', error }); return ctx.newPage(); }));
+
+  async function open(url: string, look: Look): Promise<Page> {
     const safe = webOnly(url);
-    const page = await (await context()).newPage();
+    const { chrome, ctx } = await ready();
+    const page = await newPage(chrome, ctx, look);
     try {
       await page.goto(safe, { waitUntil: 'domcontentloaded', timeout: 45_000 });
       return page;
@@ -56,21 +66,26 @@ export function createBrowser(options: { profileDir: string; log: Log; headless?
 
   return {
     chromeFound: () => findChrome() !== null,
-    openForm: async url => createSession(await open(url)),
-    openForPerson: async url => { await (await open(url)).bringToFront(); },
+    openForm: async url => createSession(await open(url, 'behind')),
+    openForPerson: async url => { await (await open(url, 'front')).bringToFront(); },
     async withPage(url, work) {
-      const page = await open(url);
+      const page = await open(url, 'minimized');
       try { return await work(page); } finally { await page.close().catch(() => undefined); }
     },
     async withVisitorPage(url, work) {
       const safe = webOnly(url);
-      await context();
-      const visitor = await (await running!).browser.newContext();
+      const { chrome } = await ready();
+      const { context: visitor, id } = await visitorContext(chrome.browser);
       try {
-        const page = await visitor.newPage();
+        const page = await newPage(chrome, visitor, 'minimized', id);
         await page.goto(safe, { waitUntil: 'domcontentloaded', timeout: 45_000 });
         return await work(page);
       } finally { await visitor.close().catch(() => undefined); }
+    },
+    async cookieNames(url) {
+      const now = await running?.catch(() => null);
+      const ctx = now?.browser.isConnected() ? now.browser.contexts()[0] : undefined;
+      return ctx ? ctx.cookies(url).then(all => all.map(c => c.name), () => null) : null;
     },
     async close() {
       const now = await running?.catch(() => null);

@@ -1,19 +1,30 @@
-import type { AppView, Settings } from './types.ts';
+import type { AccountSite, AppView, ResumeFacts, Settings } from './types.ts';
 
 /** Everything the screens can ask the app to do. Each call is checked again in the main process. */
 export interface Api {
   view(): Promise<AppView>;
   onView(listener: (view: AppView) => void): void;
   onPicture(listener: (jpeg: string) => void): void;
+  /** The person clicked a notification. */
+  onInbox(listener: () => void): void;
   checkAi(): Promise<void>;
   signInToAi(): Promise<void>;
   installAi(): Promise<void>;
   restartToUpdate(): Promise<void>;
-  openHelp(topic: 'claude' | 'connect_indeed' | 'chrome'): Promise<void>;
+  openHelp(topic: 'claude' | 'chrome'): Promise<void>;
   chooseResume(): Promise<void>;
+  /** Reads the resume already chosen again. */
+  rereadResume(): Promise<void>;
+  /** Stops waiting for the resume to be read, so the person can type the basics. */
+  fillInMyself(): Promise<void>;
+  changeFacts(change: Partial<ResumeFacts>): Promise<void>;
   openResume(): Promise<void>;
   changeSettings(change: Partial<Settings>): Promise<void>;
-  signInTo(site: 'linkedin' | 'indeed'): Promise<void>;
+  /** Opens the site's sign-in page and turns the site on once the person is in. */
+  signInTo(site: AccountSite): Promise<void>;
+  /** The person says they are signed in, for when the app can't tell. */
+  saidSignedIn(site: AccountSite): Promise<void>;
+  openSite(site: AccountSite): Promise<void>;
   changeAnswer(id: string, change: { value?: string; alwaysAsk?: boolean }): Promise<void>;
   removeAnswer(id: string): Promise<void>;
   checkNow(): Promise<void>;

@@ -37,11 +37,11 @@ From version 0.1.1, AppAIed downloads new versions from this project's releases 
 |---|---|---|
 | Greenhouse | Yes | Yes, tried on 10 companies' forms |
 | Lever, Ashby | Add the job by its link | Yes, tried on 3 companies' forms |
-| LinkedIn | Yes, without signing in | You sign in first. Not tried on real jobs yet |
-| Indeed | Through the Indeed connector in your Claude account. Not tried yet | Not tried on real jobs yet |
+| LinkedIn | Yes | You sign in once. Not tried on real jobs yet |
+| Indeed | Yes | You sign in once. Not tried on real jobs yet |
 | Workday and other company sites | Add the job by its link | Often needs you to sign in or pass a check first |
 
-LinkedIn's rules don't allow automation, and it may restrict an account that uses it. LinkedIn and Indeed are off until you turn them on.
+LinkedIn's and Indeed's rules don't allow automation, and they may restrict an account that uses it. Both are off until you sign in to them in the app.
 
 This is an early version. Check every answer before you submit.
 
