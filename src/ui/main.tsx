@@ -70,16 +70,12 @@ function App() {
   useEffect(() => {
     onProblem(setProblem);
     api.onView(setView);
+    api.onInbox(() => setScreen('inbox'));
     void api.view().then(v => { if (v) setView(v); });
     const update = (): void => setOnline(navigator.onLine);
     window.addEventListener('online', update);
     window.addEventListener('offline', update);
   }, []);
-  useEffect(() => {
-    if (!problem) return;
-    const timer = setTimeout(() => setProblem(''), 9000);
-    return () => clearTimeout(timer);
-  }, [problem]);
   if (!view) return <main className="page" role="status">Opening AppAIed…</main>;
   const toast = problem && <div className="notice toast" role="alert"><span className="grow">{problem}</span><button className="link" onClick={() => setProblem('')}>Close</button></div>;
   const update = view.update && <div className="notice" role="status" style={{ borderRadius: 0, borderWidth: '0 0 1px' }}><span>Version {view.update} is ready. It installs when you restart AppAIed.</span><button className="plain" onClick={() => void api.restartToUpdate()}>Restart now</button></div>;

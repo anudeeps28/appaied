@@ -1,40 +1,56 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { app, BrowserWindow, dialog, powerMonitor, safeStorage, shell } from 'electron';
+import { app, BrowserWindow, dialog, Notification, powerMonitor, safeStorage, shell } from 'electron';
 import { createAi } from './ai/index.ts';
 import { createApplications } from './applications/index.ts';
 import { createBrowser } from './browser/index.ts';
 import { serve } from './ipc.ts';
-import { createJobs, LINKEDIN_LOGIN } from './jobs/index.ts';
+import { loadSurely } from './loading.ts';
+import { createJobs } from './jobs/index.ts';
+import { createNews } from './news.ts';
 import { createProfile } from './profile/index.ts';
-import { createLog, type AppView, type Cipher } from './shared/index.ts';
+import { createLog, type AppView, type Cipher, type Log } from './shared/index.ts';
+import { createReports } from './reports.ts';
 import { createUpdates } from './updates.ts';
 
 const HELP = {
   claude: 'https://code.claude.com/docs/en/quickstart',
-  connect_indeed: 'https://claude.ai/settings/connectors',
   chrome: 'https://www.google.com/chrome/',
 };
-const SIGN_IN = { linkedin: LINKEDIN_LOGIN, indeed: 'https://secure.indeed.com/auth' };
 
 // Tests point the app at a folder and a stand-in for Claude. Neither works in the packaged app.
 const testDir = app.isPackaged ? undefined : process.env.APPAIED_DATA_DIR;
 const testClaude = app.isPackaged ? undefined : process.env.APPAIED_CLAUDE_PATH;
 if (testDir) app.setPath('userData', testDir);
+app.setAppUserModelId('io.github.anudeeps28.appaied'); // Windows shows no notifications without it.
+
+const SHOW_ANYWAY_MS = 3000;
 
 let window: BrowserWindow | null = null;
+let openWindow = (): void => undefined; // Set once the app has started.
 
-function createWindow(): BrowserWindow {
+function createWindow(log: Log): BrowserWindow {
   const win = new BrowserWindow({
     width: 1360, height: 900, minWidth: 420, minHeight: 560, title: 'AppAIed', backgroundColor: '#F1F5F3', show: false,
     webPreferences: { preload: join(import.meta.dirname, '../preload/preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
-  win.once('ready-to-show', () => win.show());
-  win.on('closed', () => { window = null; });
+  // The ready signal can go missing, for example when Chrome's network part restarts. Never leave someone with no window.
+  const show = (): void => { if (!win.isDestroyed() && !win.isVisible()) win.show(); };
+  const fallback = setTimeout(show, SHOW_ANYWAY_MS);
+  win.once('ready-to-show', show);
+  win.on('closed', () => { clearTimeout(fallback); window = null; });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', event => event.preventDefault());
-  if (process.env.ELECTRON_RENDERER_URL && !app.isPackaged) void win.loadURL(process.env.ELECTRON_RENDERER_URL);
-  else void win.loadFile(join(import.meta.dirname, '../renderer/index.html'));
+  const devUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
+  const load = (): void => void loadSurely(() => (devUrl ? win.loadURL(devUrl) : win.loadFile(join(import.meta.dirname, '../renderer/index.html'))),
+    { gone: () => win.isDestroyed(), onRetry: tries => log.write({ step: 'window_reload', note: `try ${tries}` }) })
+    .then(ok => log.write({ step: 'window', note: ok ? 'loaded' : 'never loaded' }));
+  win.webContents.on('render-process-gone', (_event, { reason }) => {
+    if (reason === 'clean-exit' || win.isDestroyed()) return;
+    log.write({ step: 'window_crashed', note: reason });
+    setTimeout(load, 500);
+  });
+  load();
   return win;
 }
 
@@ -62,7 +78,10 @@ async function openPath(path: string): Promise<void> {
 
 function start(): void {
   const dir = app.getPath('userData');
-  const log = createLog(join(dir, 'logs', 'appaied.log'));
+  // Nothing is sent before the settings are open, because until then nobody has said yes.
+  let mayReport = (): boolean => false;
+  const reports = createReports({ version: app.getVersion(), system: `${process.platform} ${process.getSystemVersion()}`, allowed: () => mayReport() });
+  const log = createLog(join(dir, 'logs', 'appaied.log'), entry => reports.note(entry));
   if (!safeStorage.isEncryptionAvailable()) {
     dialog.showErrorBox('AppAIed cannot start', "This computer's secure storage is not available, so your answers can't be kept safely.");
     app.quit();
@@ -72,6 +91,7 @@ function start(): void {
   const ai = createAi({ workDir: join(dir, 'claude'), log, ...(testClaude ? { claudePath: testClaude } : {}) });
   const browser = createBrowser({ profileDir: join(dir, 'chrome'), log, headless: testDir !== undefined });
   const profile = createProfile({ dir, cipher, ai, log });
+  mayReport = () => profile.settings().sendReports;
   const jobs = createJobs({ dir, cipher, ai, browser, profile, log });
   const applications = createApplications({
     dir, cipher, ai, browser, profile, log, makeLetter,
@@ -84,16 +104,26 @@ function start(): void {
   const view = (): AppView => {
     const resume = profile.resume();
     return {
-      settings: profile.settings(), ai: ai.status(), chromeFound: browser.chromeFound(), update: updates.ready(),
-      resume: resume && { name: resume.name, addedAt: resume.addedAt, summary: resume.summary },
+      settings: profile.settings(), ai: ai.status(), chromeFound: browser.chromeFound(), update: updates.ready(), canReport: reports.possible,
+      resume: resume && { name: resume.name, addedAt: resume.addedAt, summary: resume.summary, facts: resume.facts },
+      reading: profile.reading(),
       savedAnswers: profile.answers(), jobs: jobs.view(), applications: applications.list(), live: applications.live(),
     };
+  };
+  const news = createNews();
+  let notice: Notification | null = null; // Kept, or the click on it can get lost.
+  const tell = (): void => {
+    const latest = news(jobs.view().jobs, applications.list());
+    if (!latest || testDir || window?.isFocused() || !Notification.isSupported()) return;
+    notice = new Notification(latest);
+    notice.on('click', () => { openWindow(); window?.webContents.send('inbox'); });
+    notice.show();
   };
   let queued = false;
   const push = (): void => {
     if (queued) return;
     queued = true;
-    setTimeout(() => { queued = false; window?.webContents.send('view', view()); }, 60);
+    setTimeout(() => { queued = false; tell(); window?.webContents.send('view', view()); }, 60);
   };
   [ai, profile, jobs, applications].forEach(part => part.onChange(push));
 
@@ -102,7 +132,7 @@ function start(): void {
 
   serve(() => window, {
     view: async () => view(),
-    checkAi: async () => { await ai.check(); },
+    checkAi: async () => { updates.check(); await ai.check(); }, // A newer version may be what gets them past this.
     signInToAi: () => ai.signIn(),
     installAi: () => ai.install(),
     restartToUpdate: async () => updates.restart(),
@@ -112,9 +142,14 @@ function start(): void {
       const picked = testFile ? { filePaths: [testFile] } : await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'Resume', extensions: ['pdf', 'docx'] }] });
       if (picked.filePaths[0]) await profile.addResume(picked.filePaths[0]);
     },
+    rereadResume: () => profile.rereadResume(),
+    fillInMyself: async () => profile.fillInMyself(),
+    changeFacts: async change => profile.changeFacts(change),
     async openResume() { const resume = profile.resume(); if (resume) await openPath(resume.path); },
     changeSettings: async change => profile.changeSettings(change),
-    signInTo: site => browser.openForPerson(SIGN_IN[site]),
+    signInTo: site => jobs.signIn(site),
+    saidSignedIn: async site => jobs.saidSignedIn(site),
+    openSite: site => jobs.openSite(site),
     changeAnswer: async (id, change) => profile.changeAnswer(id, change),
     removeAnswer: async id => profile.removeAnswer(id),
     checkNow: () => jobs.check(),
@@ -147,13 +182,15 @@ function start(): void {
     },
   }, (name, error) => log.write({ step: `call_${name}`, error }));
 
-  window = createWindow();
+  window = createWindow(log);
+  openWindow = () => { if (window) { window.show(); window.focus(); } else window = createWindow(log); };
+  tell(); // What is already waiting is no news.
   void ai.check();
   jobs.start();
   applications.start();
   updates.start();
   powerMonitor.on('resume', () => { void ai.check(); });
-  app.on('activate', () => { window ??= createWindow(); });
+  app.on('activate', () => openWindow());
 
   let closing = false;
   app.on('before-quit', event => {
@@ -168,7 +205,7 @@ function start(): void {
 }
 
 if (app.requestSingleInstanceLock()) {
-  app.on('second-instance', () => { window ??= createWindow(); window.show(); window.focus(); });
+  app.on('second-instance', () => openWindow());
   // On a Mac the checks go on with the window closed; elsewhere closing the window quits.
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
   void app.whenReady().then(start);

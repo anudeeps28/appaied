@@ -16,6 +16,11 @@ export const day = (t: number): string => {
 };
 export const date = (t: number): string => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 export const clock = (t: number): string => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase();
+/** "8 am, 11 am and 2 pm" */
+export const hours = (list: number[]): string => {
+  const names = list.map(h => `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}`);
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names.join('');
+};
 export const when = (t: number): string => {
   if (t <= Date.now()) return 'in a moment';
   return new Date(t).toDateString() === new Date().toDateString() ? `at ${clock(t)}` : `tomorrow at ${clock(t)}`;

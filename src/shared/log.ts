@@ -12,10 +12,11 @@ const hostOf = (site: string): string => {
 };
 
 /** Local log. Callers pass field labels, never answers; errors are stripped of quoted text. */
-export function createLog(file: string): Log {
+export function createLog(file: string, onWrite: (entry: LogEntry) => void = () => undefined): Log {
   mkdirSync(dirname(file), { recursive: true });
   return {
-    write({ step, site, fields, note, error }) {
+    write(entry) {
+      const { step, site, fields, note, error } = entry;
       const line = {
         at: new Date().toISOString(),
         step,
@@ -30,6 +31,7 @@ export function createLog(file: string): Log {
       } catch (cause) {
         console.error('Could not write the log', cause);
       }
+      onWrite(entry);
     },
     read: () => (existsSync(file) ? readFileSync(file, 'utf8') : ''),
   };

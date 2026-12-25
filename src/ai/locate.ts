@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -22,6 +22,17 @@ function knownPlaces(): string[] {
   ];
 }
 
+/** The Claude Code extension for VS Code and editors built on it brings its own full copy, signed in with the same account. */
+export function inEditors(home: string, program = process.platform === 'win32' ? 'claude.exe' : 'claude'): string[] {
+  return ['.vscode', '.vscode-insiders', '.cursor', '.windsurf'].flatMap(editor => {
+    const folder = join(home, editor, 'extensions');
+    if (!existsSync(folder)) return [];
+    return readdirSync(folder).filter(name => name.startsWith('anthropic.claude-code-'))
+      .sort((a, b) => b.localeCompare(a, 'en', { numeric: true })) // Newest first: old versions can stay behind.
+      .map(name => join(folder, name, 'resources', 'native-binary', program));
+  });
+}
+
 async function onPath(): Promise<string[]> {
   try {
     const { stdout } = process.platform === 'win32'
@@ -35,6 +46,6 @@ async function onPath(): Promise<string[]> {
 
 /** Every program here that may be the person's own Claude Code, best first. Apps opened from the dock do not get the terminal's PATH. */
 export async function locateClaude(): Promise<string[]> {
-  const all = [...knownPlaces(), ...await onPath()];
+  const all = [...knownPlaces(), ...await onPath(), ...inEditors(homedir())];
   return [...new Set(all)].filter(path => !isDesktopApp(path) && existsSync(path));
 }

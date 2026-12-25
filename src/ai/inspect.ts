@@ -26,7 +26,9 @@ export async function inspect(run: (args: string[]) => Promise<RunResult>): Prom
     const info = readStatus((await run(['auth', 'status'])).stdout);
     if (info?.loggedIn) return { state: 'ready', detail: info.subscriptionType ? 'Uses your own plan' : 'Uses your own API key' };
     if (info) return { state: 'sign_in', detail: 'Sign in needed' };
-    const version = /^(\d+\.\d+\.\d+)\S* \(Claude Code\)/m.exec((await run(['--version'])).stdout)?.[1];
+    const asked = await run(['--version']);
+    const version = /^(\d+\.\d+\.\d+)\S* \(Claude Code\)/m.exec(asked.stdout)?.[1];
+    if (!version && asked.code !== 0) return { state: 'broken', detail: 'It stops as soon as it starts' };
     if (!version) return { state: 'missing', detail: 'Not on this computer yet' };
     return isOld(version) ? { state: 'outdated', detail: `Version ${version} is too old` } : { state: 'broken', detail: `Version ${version} gave no answer` };
   } catch {

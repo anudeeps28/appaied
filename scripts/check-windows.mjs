@@ -39,7 +39,7 @@ async function open(data) {
   await until('the app started', async () => (browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`).catch(() => null)), 120);
   await until('its window opened', () => browser.contexts()[0].pages().length > 0, 30);
   const page = browser.contexts()[0].pages()[0];
-  await page.getByText('Connect your AI').waitFor({ timeout: 60_000 });
+  await page.getByText(/Connect (your AI|Claude)/).first().waitFor({ timeout: 60_000 });
   return page;
 }
 const see = async (page, text, picture, timeout = 60_000) => {

@@ -10,7 +10,7 @@ const TEXT: Record<State, [string, string]> = {
   missing: ['Not on this computer yet. The Claude desktop app is a different program.', 'Not found'],
   installing: ['Installing it from Anthropic. This can take a few minutes.', 'Installing…'],
   outdated: ['The version on this computer is too old for me to use', 'Update needed'],
-  broken: ['It’s on this computer, but it doesn’t start', 'Not working'],
+  broken: ['The copy on this computer won’t open. I can install a new one for you.', 'Needs a fresh install'],
   limit: ['Your plan limit is reached for now', 'Limit reached'],
 };
 /** The one button that gets the person past each state. */
@@ -19,7 +19,7 @@ const NEXT: Partial<Record<State, [string, () => void]>> = {
   signing_in: ['Open the page again', () => void api.signInToAi()],
   missing: ['Install Claude Code', () => void api.installAi()],
   outdated: ['Update Claude Code', () => void api.installAi()],
-  broken: ['Install it again', () => void api.installAi()],
+  broken: ['Install Claude Code', () => void api.installAi()],
 };
 const NOTICE: Partial<Record<State, string>> = {
   sign_in: 'Claude Code is signed out.', signing_in: 'Finish signing in to Claude in your browser.', missing: 'I can’t find Claude Code on this computer.',
