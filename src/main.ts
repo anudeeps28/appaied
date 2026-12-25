@@ -27,9 +27,9 @@ const testClaude = app.isPackaged ? undefined : process.env.APPAIED_CLAUDE_PATH;
 if (testDir) app.setPath('userData', testDir);
 app.setAppUserModelId('io.github.anudeeps28.appaied'); // Windows shows no notifications without it.
 
-/** Where phones and this computer meet. Empty: this build can't connect phones. */
-const PHONE_URL = '';
-const phoneUrl = (testDir && process.env.APPAIED_PHONE_URL) || PHONE_URL;
+/** Where phones and this computer meet. A test copy only uses one of its own. */
+const PHONE_URL = 'https://appaied-phone.pages.dev';
+const phoneUrl = testDir ? process.env.APPAIED_PHONE_URL ?? '' : PHONE_URL;
 
 const SHOW_ANYWAY_MS = 3000;
 

@@ -2,7 +2,7 @@ import { generateVAPIDKeys, sendNotification } from 'web-push';
 import type { PushTarget } from '../link/index.ts';
 
 export interface PushKeys { publicKey: string; privateKey: string }
-const ABOUT = 'https://anudeeps28.github.io/appaied/'; // Notification services want to know who sends.
+const ABOUT = 'https://appaied.pages.dev/'; // Notification services want to know who sends.
 const KEEP_S = 12 * 60 * 60;
 
 export const newPushKeys = (): PushKeys => generateVAPIDKeys();

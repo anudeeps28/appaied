@@ -135,6 +135,16 @@
 .help { margin-top: var(--s-5); } .help h3 { font: 500 var(--t-card)/1.3 var(--font-text); letter-spacing: -.01em; margin-bottom: var(--s-2); }
 .report { align-self: start; padding: 24px; } .report > div { display: grid; gap: 14px; }
 
+/* ---------------------------------------------------------------- on your phone (src/web/phone.css) */
+.phone-note { margin-top: var(--s-4); font-size: var(--t-small); color: var(--muted); }
+.phones { display: flex; justify-content: center; align-items: center; gap: 28px; background: #d6eee5; border-radius: var(--r-lg); padding: var(--s-6) var(--s-5); min-width: 0; align-self: stretch; }
+.ap.handset { flex: 0 1 270px; aspect-ratio: 9 / 18.5; border: 7px solid #12211e; border-radius: 34px; display: flex; flex-direction: column; background: #f1f5f3; }
+.bar-p { display: flex; justify-content: space-between; align-items: center; background: #0f2e2a; color: #c4d8d1; padding: 16px 14px 12px; font-size: 11px; font-weight: 500; } .bar-p .word { color: #fff; font-size: 16px; }
+.on-p::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: #5fd3ae; }
+.in-p { flex: 1; min-height: 0; overflow: hidden; padding: 18px 14px; display: grid; gap: 12px; align-content: start; } .in-p.white { background: #fff; gap: 18px; } .ap .in-p .t { font-size: 20px; }
+.card-p { display: grid; gap: 3px; justify-items: start; background: #fff; border: 1px solid var(--a-line); border-radius: 13px; padding: 13px 14px; } .tag-p { margin-top: 6px; padding: 2px 8px; border-radius: 5px; background: #dfe9e4; font-size: 12px; font-weight: 600; } .tag-p.y { background: var(--a-yellow); }
+.q-p { display: block; margin-bottom: 6px; } .foot-p { display: grid; gap: 8px; padding: 12px 14px 16px; background: #fff; border-top: 1px solid var(--a-line); } .ap .foot-p > * { justify-content: center; font-size: 15px; }
+
 /* ---------------------------------------------------------------- the tablet and the phone */
 @media (max-width: 1279px) {
   .ap .watch .ctl .hide-m { display: none; }
@@ -161,6 +171,7 @@
   .ap .primary, .ap .plain, .ap .choice { min-height: 38px; padding: 0 14px; font-size: 14px; }
   .ap .hide-p { display: none !important; }
   .hero--collage .hero__art { padding: var(--s-3); }
+  .phones { margin-top: var(--s-5); padding: var(--s-5) var(--s-4); } .handset.two { display: none; }
   .dl .card .btn { justify-self: stretch; }
   .faq.faq--two > .faq__item { padding: 28px 0; } .faq.faq--two > .faq__item:first-child { padding-top: 0; }
   .address { display: block; } .address > :first-child { display: none; }
@@ -186,5 +197,5 @@
 .doc__foot { border-top: 1px solid var(--line); padding: var(--s-5) 0; font-size: var(--t-small); color: var(--muted); }
 
 /* These sections grow with their content instead of spilling over the next one on a short screen. */
-:is(#jobs, #data, #download, #faq) { height: auto; min-height: 100vh; min-height: 100svh; }
-:is(#jobs, #data, #download, #faq) > .wrap { height: auto; }
+:is(#jobs, #phone, #data, #download, #faq) { height: auto; min-height: 100vh; min-height: 100svh; }
+:is(#jobs, #phone, #data, #download, #faq) > .wrap { height: auto; }

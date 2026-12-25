@@ -1,10 +1,10 @@
 {
   "name": "appaied",
   "productName": "AppAIed",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "private": true,
   "license": "MIT",
-  "homepage": "https://anudeeps28.github.io/appaied/",
+  "homepage": "https://appaied.pages.dev/",
   "description": "Finds jobs, fills in the forms, and sends nothing until you say so.",
   "author": "AppAIed",
   "type": "module",
