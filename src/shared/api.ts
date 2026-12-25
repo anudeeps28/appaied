@@ -48,4 +48,8 @@ export interface Api {
   takeOver(on: boolean): Promise<void>;
   report(): Promise<string>;
   saveReport(): Promise<void>;
+  /** Shows a code that a phone can scan. */
+  connectPhone(): Promise<void>;
+  stopConnecting(): Promise<void>;
+  disconnectPhone(id: string): Promise<void>;
 }

@@ -1,0 +1,104 @@
+import { digest, type Bytes, type Keys, type Side } from './locked.ts';
+
+/** `gone`: the mailbox no longer knows this pair, because the phone was disconnected. */
+export type LineState = 'connecting' | 'open' | 'gone';
+export interface Line {
+  send(data: Bytes): boolean;
+  /** Computer only: closes the room for good, for both sides. */
+  forget(): boolean;
+  state(): LineState;
+  otherThere(): boolean;
+  /** Connects again at once, for example after the computer slept. */
+  again(): void;
+  close(): void;
+}
+
+const GONE = 4404;
+const PING_MS = 50_000;
+const ANSWER_MS = 10_000;
+const FIRST_WAIT_MS = 1000;
+const LONGEST_WAIT_MS = 60_000;
+
+/** One side's connection to the mailbox. It comes back by itself after a break, with longer and longer waits. */
+export function createLine(options: { url: string; keys: Keys; side: Side; onData: (data: ArrayBuffer) => void; onChange: () => void; onFull?: () => void; /** Never opens a new room, only one that is there. */ onlyKnown?: boolean }): Line {
+  const { keys, side } = options;
+  let state: LineState = 'connecting';
+  let there = false;
+  let socket: WebSocket | null = null;
+  let closed = false;
+  let wait = FIRST_WAIT_MS;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let ping: ReturnType<typeof setInterval> | undefined;
+  let answer: ReturnType<typeof setTimeout> | undefined;
+
+  const set = (next: LineState, other: boolean): void => {
+    if (state === next && there === other) return;
+    state = next;
+    there = other;
+    options.onChange();
+  };
+  const quiet = (): void => { clearInterval(ping); clearTimeout(answer); clearTimeout(retry); };
+
+  function lost(code: number): void {
+    quiet();
+    socket = null;
+    if (closed) return;
+    if (code === GONE) { set('gone', false); return; }
+    set('connecting', false);
+    retry = setTimeout(() => void start(), wait * (0.75 + Math.random() / 2));
+    wait = Math.min(wait * 2, LONGEST_WAIT_MS);
+  }
+
+  let round = 0;
+  async function start(): Promise<void> {
+    quiet();
+    const mineRound = ++round;
+    // The passes travel as a header, because addresses end up in logs.
+    const passes = side === 'computer' && !options.onlyKnown ? [keys.computerPass, await digest(keys.phonePass)] : [side === 'computer' ? keys.computerPass : keys.phonePass];
+    if (closed || mineRound !== round) return;
+    const mine = new WebSocket(`${options.url.replace(/^http/, 'ws')}/room/${keys.room}`, ['appaied', side, ...passes]);
+    mine.binaryType = 'arraybuffer';
+    socket = mine;
+    const end = (code: number): void => { if (socket === mine) lost(code); };
+    const check = (): void => {
+      if (mine.readyState !== WebSocket.OPEN) return;
+      mine.send('ping');
+      clearTimeout(answer);
+      answer = setTimeout(() => { end(0); mine.close(); }, ANSWER_MS); // A dead line can look open for minutes.
+    };
+    mine.onopen = () => { wait = FIRST_WAIT_MS; ping = setInterval(check, PING_MS); };
+    mine.onclose = ({ code }) => end(code);
+    mine.onerror = () => undefined; // onclose follows.
+    mine.onmessage = ({ data }) => {
+      if (socket !== mine) return;
+      if (data instanceof ArrayBuffer) options.onData(data);
+      else if (data === 'pong') clearTimeout(answer);
+      else if (data === 'full') options.onFull?.();
+      else if (data === 'gone') { end(GONE); mine.close(); }
+      else set('open', data === 'there');
+    };
+  }
+  void start();
+
+  const say = (data: Bytes | string): boolean => {
+    if (socket?.readyState !== WebSocket.OPEN) return false;
+    socket.send(data);
+    return true;
+  };
+  return {
+    send: say,
+    forget: () => say('forget'),
+    state: () => state,
+    otherThere: () => there,
+    again() {
+      if (closed || state === 'gone') return;
+      wait = FIRST_WAIT_MS;
+      const old = socket;
+      socket = null;
+      old?.close();
+      set('connecting', false);
+      void start();
+    },
+    close() { closed = true; quiet(); socket?.close(); socket = null; },
+  };
+}

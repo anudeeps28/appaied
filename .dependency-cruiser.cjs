@@ -10,6 +10,9 @@ const MAY_USE = {
   jobs: ['ai', 'browser', 'profile'],
   applications: ['ai', 'browser', 'profile'],
   ui: [],
+  link: [],
+  phone: ['link'],
+  web: ['link', 'ui'],
 };
 const names = Object.keys(MAY_USE).join('|');
 

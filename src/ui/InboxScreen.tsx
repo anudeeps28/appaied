@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { AppView } from '../shared/index.ts';
-import { api } from './api.ts';
+import { api, onPhone } from './api.ts';
 import { ago, clock, inboxItems, plural, questionsOf, where, type Item, type ItemKind } from './format.ts';
-import type { Screen } from './main.tsx';
+import type { Screen } from './App.tsx';
 import { keyOf, Review } from './Review.tsx';
 
 type Did = 'submit' | 'answer' | 'apply' | 'skip' | 'drop' | 'marked' | 'retry';
@@ -86,6 +86,7 @@ function NewJob({ item, act, go }: { item: Item; act: (did: Did) => void; go: (s
       <div className="body">
         <p style={{ maxWidth: 'none', padding: '12px 16px', background: 'var(--selected)', borderRadius: 10 }}>I found this on my {clock(job.foundAt)} check. It fits what you asked me to look for. <button className="link" onClick={() => go('jobs')}>Change what I look for</button></p>
         <p style={{ fontSize: 16 }}>{job.summary}</p>
+        {onPhone() && /^https?:/.test(job.url) && <p><a href={job.url} target="_blank" rel="noreferrer">See the job post</a></p>}
         <div className="halves"><div><h3>Why it fits</h3><ul className="points">{job.fits.map(x => <li key={x}>{x}</li>)}</ul></div>{job.gaps.length > 0 && <div><h3>Worth knowing</h3><ul className="points">{job.gaps.map(x => <li key={x}>{x}</li>)}</ul></div>}</div>
       </div>
       <Foot main="Yes, apply" go={() => { act('apply'); void api.applyTo([job.id]); }} other="Skip" goOther={() => { act('skip'); void api.skipJob(job.id); }} hint="" />
@@ -96,8 +97,10 @@ function NewJob({ item, act, go }: { item: Item; act: (did: Did) => void; go: (s
 function Help({ item, act }: { item: Item; act: (did: Did) => void }) {
   const app = item.app!;
   const drop = (): void => { void api.drop(app.id); act('drop'); };
+  const atHome = onPhone(); // The page that waits is open in Chrome on the computer.
   const waiting = app.state === 'needs_human' && (app.humanReason === 'sign_in' || app.humanReason === 'human_check');
-  const advice = app.duringSubmit ? 'Open the page and do the check. Then come back and tell me, and I send it.'
+  const advice = waiting && atHome ? 'This one needs your computer. Open AppAIed there and do it. I keep your answers until then.'
+    : app.duringSubmit ? 'Open the page and do the check. Then come back and tell me, and I send it.'
     : app.humanReason === 'sign_in' ? 'Open the page and sign in, or create an account with a password only you know. Then come back and tell me.'
       : app.humanReason === 'human_check' ? 'Open the page and do the check. Then come back and tell me.'
         : app.maybeSent ? 'Look for a confirmation email, or open the site and check.' : 'Your answers are below, ready to copy if you want to finish it yourself.';
@@ -105,8 +108,8 @@ function Help({ item, act }: { item: Item; act: (did: Did) => void }) {
     <>
       <div className="body"><div className="question" style={{ gap: 8 }}><h3>{app.error || item.ask}</h3><p>{advice}</p></div>{!waiting && app.answers.length > 0 && <Review app={app} disabled={app.state !== 'failed'} />}</div>
       <footer className="foot">
-        {waiting && <button className="primary" onClick={() => void api.openInBrowser(app.id)}>Open the page</button>}
-        {waiting && <button className="plain" onClick={() => { act(app.duringSubmit ? 'submit' : 'retry'); void api.handBack(app.id); }}>{app.duringSubmit ? "I've done it, send it" : "I've done it, carry on"}</button>}
+        {waiting && !atHome && <button className="primary" onClick={() => void api.openInBrowser(app.id)}>Open the page</button>}
+        {waiting && !atHome && <button className="plain" onClick={() => { act(app.duringSubmit ? 'submit' : 'retry'); void api.handBack(app.id); }}>{app.duringSubmit ? "I've done it, send it" : "I've done it, carry on"}</button>}
         {!waiting && <button className="primary" onClick={() => void api.openInBrowser(app.id)}>Open and do it myself</button>}
         {!waiting && <button className="plain" onClick={() => { void api.markSent(app.id); act('marked'); }}>It was sent</button>}
         {!waiting && <button className="plain" onClick={() => { act('retry'); void api.retry(app.id); }}>{app.maybeSent || app.pressed ? "It wasn't sent, try again" : 'Try again'}</button>}
@@ -135,6 +138,9 @@ export function InboxScreen({ view, go }: { view: AppView; go: (s: Screen) => vo
   const [filter, setFilter] = useState<ItemKind | 'all'>('all');
   const [selected, setSelected] = useState<string | null>(null);
   const [done, setDone] = useState<Done | null>(null);
+  const phone = onPhone();
+  const [reading, setReading] = useState(false); // On a phone: the list or one item, never both.
+  useEffect(() => { const back = (): void => setReading(false); window.addEventListener('popstate', back); return () => window.removeEventListener('popstate', back); }, []);
   const items = inboxItems(view);
   const shown = items.filter(i => filter === 'all' || i.kind === filter || (filter === 'ready' && i.kind === 'help'));
   const current = items.find(i => i.id === selected);
@@ -143,7 +149,10 @@ export function InboxScreen({ view, go }: { view: AppView; go: (s: Screen) => vo
   // Anything else counts as done until the item comes back with news.
   const untouched = !current || (done !== null && current.at === done.item.at && current.ask === done.item.ask);
   const finished = done && done.item.id === selected && (done.did === 'submit' ? state === 'submitted' : untouched) ? done : null;
-  useEffect(() => { if (!finished && !current && shown[0]) setSelected(shown[0].id); });
+  useEffect(() => {
+    if (finished || current) return;
+    if (phone) { if (reading) history.back(); } else if (shown[0]) setSelected(shown[0].id);
+  });
   const item = finished ? null : current;
   const act = (did: Did, remembered = false): void => { if (item) setDone({ item, did, remembered }); };
   const undo = (): void => {
@@ -151,20 +160,25 @@ export function InboxScreen({ view, go }: { view: AppView; go: (s: Screen) => vo
     void (done.did === 'drop' ? api.undoDrop(done.item.id) : api.undoJob(done.item.id));
     setDone(null);
   };
-  const choose = (id: string): void => { setSelected(id); setDone(null); };
+  const choose = (id: string): void => {
+    setSelected(id);
+    setDone(null);
+    if (phone && !reading) { history.pushState(null, ''); setReading(true); window.scrollTo(0, 0); }
+  };
   const job = finished?.item.job ?? item?.job;
   const n = items.length;
   return (
-    <main className="inbox">
+    <main className={`inbox ${reading ? 'reading' : ''}`}>
       <section className="list" aria-label="Inbox list">
         <div style={{ padding: '0 8px' }}><h1>{n === 0 ? 'All caught up' : n === 1 ? '1 thing needs you' : `${n} things need you`}</h1><p className="muted" style={{ marginTop: 6 }}>Nothing is sent until you say so.</p></div>
-        <div className="tabs" style={{ padding: '0 8px' }}>{FILTERS.map(([k, label]) => <button key={k} className="tab" aria-pressed={filter === k} onClick={() => { setFilter(k); const first = items.find(i => k === 'all' || i.kind === k); if (first) choose(first.id); }}>{label}</button>)}</div>
+        <div className="tabs" style={{ padding: '0 8px' }}>{FILTERS.map(([k, label]) => <button key={k} className="tab" aria-pressed={filter === k} onClick={() => { setFilter(k); if (phone) return; const first = items.find(i => k === 'all' || i.kind === k); if (first) choose(first.id); }}>{label}</button>)}</div>
         <div className="stack" style={{ gap: 4 }}>
           {shown.map(i => <button key={i.id} className="item" aria-current={i.id === selected} onClick={() => choose(i.id)}><span className="row spread" style={{ flexWrap: 'nowrap', width: '100%' }}><span className="strong">{i.job.title}</span><span className="small" style={{ whiteSpace: 'nowrap' }}>{ago(i.at)}</span></span><span className="meta">{i.job.company}</span><span className={`mark ${i.kind === 'job' ? 'new' : ''}`}>{i.ask}</span></button>)}
           {shown.length === 0 && <p className="muted" style={{ margin: '20px 8px' }}>Nothing here right now. New jobs and questions land in this list as they come up.</p>}
         </div>
       </section>
       <section className="detail" aria-label="Selected item">
+        {phone && <button className="back" onClick={() => history.back()}><svg aria-hidden width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.200" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7" /></svg>Inbox</button>}
         {job && <header><div style={{ flex: '1 1 320px' }}><h2>{job.title}</h2><p className="muted" style={{ marginTop: 6 }}>{where(job)}</p></div><div style={{ textAlign: 'right' }}><div className="strong">{job.pay || 'Pay not listed'}</div><div className="meta" style={{ marginTop: 4 }}>Found on {job.site}</div></div></header>}
         {finished && <DonePanel done={finished} items={items} next={choose} undo={undo} go={go} />}
         {item?.kind === 'ready' && <Ready key={item.id} item={item} act={act} />}

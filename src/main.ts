@@ -4,10 +4,13 @@ import { app, BrowserWindow, dialog, Notification, powerMonitor, safeStorage, sh
 import { createAi } from './ai/index.ts';
 import { createApplications } from './applications/index.ts';
 import { createBrowser } from './browser/index.ts';
+import { createAwake } from './awake.ts';
+import { createRun } from './calls.ts';
 import { serve } from './ipc.ts';
 import { loadSurely } from './loading.ts';
 import { createJobs } from './jobs/index.ts';
 import { createNews } from './news.ts';
+import { createPhones } from './phone/index.ts';
 import { createProfile } from './profile/index.ts';
 import { createLog, type AppView, type Cipher, type Log } from './shared/index.ts';
 import { createReports } from './reports.ts';
@@ -23,6 +26,10 @@ const testDir = app.isPackaged ? undefined : process.env.APPAIED_DATA_DIR;
 const testClaude = app.isPackaged ? undefined : process.env.APPAIED_CLAUDE_PATH;
 if (testDir) app.setPath('userData', testDir);
 app.setAppUserModelId('io.github.anudeeps28.appaied'); // Windows shows no notifications without it.
+
+/** Where phones and this computer meet. Empty: this build can't connect phones. */
+const PHONE_URL = '';
+const phoneUrl = (testDir && process.env.APPAIED_PHONE_URL) || PHONE_URL;
 
 const SHOW_ANYWAY_MS = 3000;
 
@@ -99,6 +106,8 @@ function start(): void {
     ...(testDir ? { gapMs: 0 } : {}),
   });
 
+  const phones = createPhones({ dir, cipher, log, url: phoneUrl, look: () => view(), run: (name, args) => run(name, args) });
+  const awake = createAwake(() => phones.view().phones.length > 0);
   const updates = createUpdates({ log, onReady: () => push() });
 
   const view = (): AppView => {
@@ -108,13 +117,16 @@ function start(): void {
       resume: resume && { name: resume.name, addedAt: resume.addedAt, summary: resume.summary, facts: resume.facts },
       reading: profile.reading(),
       savedAnswers: profile.answers(), jobs: jobs.view(), applications: applications.list(), live: applications.live(),
+      phones: phones.view(),
     };
   };
   const news = createNews();
   let notice: Notification | null = null; // Kept, or the click on it can get lost.
   const tell = (): void => {
     const latest = news(jobs.view().jobs, applications.list());
-    if (!latest || testDir || window?.isFocused() || !Notification.isSupported()) return;
+    if (!latest || window?.isFocused()) return; // They are at the computer and can see it.
+    void phones.notify(latest);
+    if (testDir || !Notification.isSupported()) return;
     notice = new Notification(latest);
     notice.on('click', () => { openWindow(); window?.webContents.send('inbox'); });
     notice.show();
@@ -123,14 +135,14 @@ function start(): void {
   const push = (): void => {
     if (queued) return;
     queued = true;
-    setTimeout(() => { queued = false; tell(); window?.webContents.send('view', view()); }, 60);
+    setTimeout(() => { queued = false; tell(); awake.update(); phones.changed(); window?.webContents.send('view', view()); }, 60);
   };
-  [ai, profile, jobs, applications].forEach(part => part.onChange(push));
+  [ai, profile, jobs, applications, phones].forEach(part => part.onChange(push));
 
   const report = async (): Promise<string> =>
     [`AppAIed ${app.getVersion()} on ${process.platform} ${process.getSystemVersion()}`, `Claude Code: ${ai.status().state}`, '', log.read().split('\n').slice(-400).join('\n')].join('\n');
 
-  serve(() => window, {
+  const run = createRun({
     view: async () => view(),
     checkAi: async () => { updates.check(); await ai.check(); }, // A newer version may be what gets them past this.
     signInToAi: () => ai.signIn(),
@@ -180,7 +192,11 @@ function start(): void {
       const { filePath } = await dialog.showSaveDialog({ defaultPath: 'appaied-problem-report.txt' });
       if (filePath) { writeFileSync(filePath, await report()); shell.showItemInFolder(filePath); }
     },
+    connectPhone: () => phones.connect(),
+    stopConnecting: async () => phones.stopConnecting(),
+    disconnectPhone: async id => phones.disconnect(id),
   }, (name, error) => log.write({ step: `call_${name}`, error }));
+  serve(() => window, run);
 
   window = createWindow(log);
   openWindow = () => { if (window) { window.show(); window.focus(); } else window = createWindow(log); };
@@ -189,7 +205,9 @@ function start(): void {
   jobs.start();
   applications.start();
   updates.start();
-  powerMonitor.on('resume', () => { void ai.check(); });
+  phones.start();
+  awake.update();
+  powerMonitor.on('resume', () => { void ai.check(); phones.again(); });
   app.on('activate', () => openWindow());
 
   let closing = false;
@@ -199,6 +217,8 @@ function start(): void {
     event.preventDefault();
     jobs.stop();
     applications.stop();
+    phones.stop();
+    awake.stop();
     // Everything is already saved by now, so leave at once.
     void browser.close().finally(() => app.exit(0));
   });

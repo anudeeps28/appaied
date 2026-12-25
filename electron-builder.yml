@@ -1,7 +1,7 @@
 appId: io.github.anudeeps28.appaied
 productName: AppAIed
 directories: { output: dist, buildResources: build }
-files: [out/**, package.json, LICENSE, THIRD-PARTY.md]
+files: [out/**, '!out/phone/**', package.json, LICENSE, THIRD-PARTY.md]
 mac:
   category: public.app-category.productivity
   minimumSystemVersion: '13.0'

@@ -6,15 +6,18 @@ A desktop app that finds jobs, fills in the application forms, and sends nothing
 
 | Module | Owns | May depend on | Way in |
 |---|---|---|---|
-| ui | the six screens | shared | `src/ui/main.tsx` |
+| ui | the screens, on the computer and the phone | shared | `src/ui/index.ts` |
 | applications | the queue, answers, review and sending | ai, browser, profile, shared | `src/applications/index.ts` |
 | jobs | searching, matching, the check timer | ai, browser, profile, shared | `src/jobs/index.ts` |
 | profile | settings, resume, saved answers, what counts as sensitive | ai, shared | `src/profile/index.ts` |
 | browser | AppAIed's Chrome, reading and filling forms | shared | `src/browser/index.ts` |
 | ai | the person's Claude Code | shared | `src/ai/index.ts` |
+| phone | the person's phones: connecting them, their taps, notifications | link, shared | `src/phone/index.ts` |
+| web | the phone's page: connecting, the way to the computer, the phone look | link, ui, shared | `src/web/main.tsx` |
+| link | the locked messages between phone and computer, and the connection | shared | `src/link/index.ts` |
 | shared | types, encrypted files, log, errors | — | `src/shared/index.ts` |
 
-`src/main.ts`, `src/ipc.ts` and `src/preload.ts` start the app and wire the modules together. The map is enforced by `.dependency-cruiser.cjs`, which runs inside `npm test`; change both together.
+`src/main.ts`, `src/calls.ts`, `src/ipc.ts`, `src/awake.ts` and `src/preload.ts` start the app and wire the modules together. `relay/` is the mailbox the phone and the computer meet at; it runs on Cloudflare and shares no code with the app. The map is enforced by `.dependency-cruiser.cjs`, which runs inside `npm test`; change both together.
 
 ## Words
 
@@ -25,3 +28,7 @@ A desktop app that finds jobs, fills in the application forms, and sends nothing
 - **Sure**: false means the review shows it in yellow.
 - **pressed / maybeSent**: submit was pressed on the site / and it may have gone out. Only the person decides whether to try again.
 - **Walk**: going through a form page by page, either to fill it in or to send what was reviewed.
+- **Mailbox**: `relay/`. Passes locked messages on and can't read them. Taps wait there for up to a day while the computer is away.
+- **Room**: one phone and one computer in the mailbox.
+- **Code**: the secret both sides share. Everything else (room, passes, lock) is worked out from it.
+- **Seen**: what stands for the answers on the phone's screen. Submit from a phone only sends those exact answers.

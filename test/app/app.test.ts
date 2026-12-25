@@ -1,47 +1,22 @@
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { _electron, chromium, type ElectronApplication, type Page } from 'playwright-core';
+import type { ElectronApplication, Page } from 'playwright-core';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
-import { findChrome } from '../../src/browser/chrome.ts';
-import { tempDir } from '../helpers.ts';
 import { startPractice, type Practice } from '../practice/server.ts';
+import { startApp } from './start.ts';
 
 const shots = resolve('test/app/pictures');
 let site: Practice;
 let app: ElectronApplication;
+let stop: (() => void) | undefined;
 let page: Page;
 
-async function makeResume(path: string): Promise<void> {
-  const chrome = await chromium.launch({ executablePath: findChrome()! });
-  const p = await chrome.newPage();
-  await p.setContent('<h1>Maya Rao</h1><p>maya.rao@example.com, (317) 555-0142</p><p>Master of Science in data science. Data analyst at Riverbend Clinic for two years: SQL, Python and Power BI reports.</p>');
-  await p.pdf({ path });
-  await chrome.close();
-}
-/** Windows only starts real programs, so there the stand-in gets a small one that hands everything on to it. */
-function standIn(dir: string): string {
-  const script = resolve('test/app/fake-claude.mjs');
-  if (process.platform !== 'win32') return script;
-  const exe = join(dir, 'claude.exe');
-  writeFileSync(join(dir, 'claude.cs'), `using System; using System.Diagnostics;
-class P { static int Main() {
-  string line = Environment.CommandLine; int end = line[0] == '"' ? line.IndexOf('"', 1) + 1 : line.IndexOf(' ');
-  var p = Process.Start(new ProcessStartInfo(@"${process.execPath}", '"' + @"${script}" + '"' + (end > 0 ? line.Substring(end) : "")) { UseShellExecute = false });
-  p.WaitForExit(); return p.ExitCode; } }`);
-  execFileSync(join(process.env.WINDIR!, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'), ['/nologo', `/out:${exe}`, join(dir, 'claude.cs')], { stdio: 'inherit' });
-  return exe;
-}
 const shot = (name: string) => page.screenshot({ path: join(shots, `${name}.png`) });
 const button = (name: string | RegExp) => page.getByRole('button', { name });
 
 beforeAll(async () => {
   mkdirSync(shots, { recursive: true });
-  const dir = tempDir();
-  const resume = join(dir, 'Maya-Rao-resume.pdf');
-  [site] = await Promise.all([startPractice(), makeResume(resume)]);
-  app = await _electron.launch({ args: ['.'], env: { ...process.env as Record<string, string>, APPAIED_DATA_DIR: join(dir, 'data'), APPAIED_CLAUDE_PATH: standIn(dir), APPAIED_RESUME: resume, APPAIED_FAKE_SIGNED_IN: join(dir, 'signed-in') } });
-  page = await app.firstWindow();
+  [site, { app, page, stop }] = await Promise.all([startPractice(), startApp()]);
   page.setDefaultTimeout(15_000);
 });
 afterEach(async ctx => {
@@ -49,7 +24,7 @@ afterEach(async ctx => {
   await shot('failed');
   console.log(await page.evaluate(() => document.body.innerText), await page.evaluate(() => (window as unknown as { appaiedBridge: { call(n: string, a: unknown[]): Promise<{ data: string }> } }).appaiedBridge.call('report', []).then(r => r.data)));
 });
-afterAll(async () => { app?.process().kill('SIGKILL'); await site?.close(); });
+afterAll(async () => { stop?.(); await site?.close(); });
 
 it('says what it found on every check, and signs in to Claude from the app', async () => {
   await page.getByText('Sign in needed').waitFor();
