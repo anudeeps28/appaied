@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { encode } from 'uqr';
-import { ALLOWED, asked, createLine, fingerprint, keysFrom, newCode, newPair, PHONE_SETTINGS, seal, unseal, VERSION, type FromComputer, type Line, type PushTarget, type Reply, type Welcome } from '../link/index.ts';
+import { createLine, keysFrom, newCode, newPair, seal, unseal, VERSION, type FromComputer, type Line, type PushTarget, type Reply, type Welcome } from '../link/index.ts';
 import { openDoc, unreadable, type AppView, type Cipher, type Log, type PhonesView } from '../shared/index.ts';
-import { fromPhone, isPublic, type Message } from './check.ts';
+import { fromPhone, type Message } from './check.ts';
+import { createGate } from './gate.ts';
 import { newPushKeys, sendPush, type PushKeys } from './push.ts';
 import { forPhone } from './view.ts';
 
@@ -13,8 +14,6 @@ const OLDEST_MS = 25 * 60 * 60 * 1000;
 const VIEW_EVERY_MS = 1000;
 /** Google's service sometimes says it doesn't know a phone, and takes the same message seconds later. Only a phone that stays unknown is dropped. */
 const PUSH_WAITS_MS = [5000, 20_000, 60_000];
-/** These take minutes, and other taps must not wait for them. */
-const LONG = ['checkNow', 'search'];
 
 interface Phone { id: string; name: string; code: string; addedAt: number; seenAt: number | null; last: number; target: PushTarget | null }
 interface PhoneData { phones: Phone[]; pushKeys: PushKeys | null; /** Disconnected while offline, so the mailbox still has to be told. */ leaving: string[] }
@@ -56,6 +55,7 @@ export function createPhones(options: {
   let count = 0;
   let stopped = false;
   const leavers = new Set<Joined>();
+  const gate = createGate({ look: options.look, run: options.run });
   const tell = (): void => listeners.forEach(l => l());
   const phoneOf = (id: string): Phone | undefined => doc.get().phones.find(p => p.id === id);
   const patch = (id: string, change: Partial<Phone>): void => { doc.update(d => ({ ...d, phones: d.phones.map(p => (p.id === id ? { ...p, ...change } : p)) })); };
@@ -91,25 +91,6 @@ export function createPhones(options: {
     await me.send({ kind: 'view', version: VERSION, view, notifies: phone.target !== null } as Omit<FromComputer, 'n'>);
   }
 
-  async function answer(message: Extract<Message, { kind: 'call' }>): Promise<Reply> {
-    const { name, args, seen } = message;
-    if (!ALLOWED.includes(name)) return { ok: false, error: 'That can only be done on your computer.' };
-    if (name === 'changeSettings' && Object.keys(args[0] ?? {}).some(k => !PHONE_SETTINGS.includes(k))) return { ok: false, error: 'That can only be changed on your computer.' };
-    if (name === 'submit') {
-      const app = options.look().applications.find(a => a.id === args[0]);
-      // Only what was on the phone's screen may go out, even if the tap waited for hours.
-      if (!app || seen !== await fingerprint(app)) return { ok: false, error: 'This application changed after you looked at it, so I didn’t send it. Please check it again.' };
-    }
-    if (name === 'edit' || name === 'answer') {
-      const app = options.look().applications.find(a => a.id === args[0]);
-      if (!app || !seen || seen !== await asked(app.answers, String(args[1]))) return { ok: false, error: 'That question changed after you looked at it, so I left your answer out. Please check it again.' };
-    }
-    if (name === 'applyToLink' && !await isPublic(args[0])) return { ok: false, error: 'I can’t open that link. Check it, or try it on your computer.' };
-    if (LONG.includes(name)) { void options.run(name, args); return { ok: true }; } // The screens show how it goes.
-    const reply = await options.run(name, args);
-    return reply.ok ? { ok: true } : reply;
-  }
-
   async function take(id: string, message: Message, me: Joined): Promise<void> {
     const phone = phoneOf(id);
     if (!phone || message.n <= phone.last) return;
@@ -118,7 +99,7 @@ export function createPhones(options: {
     if (message.kind === 'hello') { await show(id, me, true); return; }
     if (message.kind === 'push') { patch(id, { target: message.target }); await show(id, me); tell(); return; }
     if (message.kind !== 'call') return;
-    const reply: Reply = message.n < Date.now() - OLDEST_MS ? { ok: false, error: 'That tap was more than a day old, so I left it.' } : await answer(message);
+    const reply: Reply = message.n < Date.now() - OLDEST_MS ? { ok: false, error: 'That tap was more than a day old, so I left it.' } : await gate(message);
     log.write({ step: 'phone_call', note: `${message.name} ${reply.ok ? 'done' : 'refused'}` });
     await show(id, me);
     await me.send({ kind: 'reply', to: message.n, reply } as Omit<FromComputer, 'n'>);

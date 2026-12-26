@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { chromium, webkit, devices, type Browser, type ElectronApplication, type Page } from 'playwright-core';
+import { chromium, webkit, devices, type Browser, type Page } from 'playwright-core';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { findChrome } from '../../src/browser/chrome.ts';
 import { startMailbox } from '../mailbox.ts';
@@ -12,7 +12,6 @@ const iphone = process.env.PHONE === 'iphone';
 const shots = resolve(iphone ? 'test/app/pictures/iphone' : 'test/app/pictures');
 let site: Practice;
 let box: Awaited<ReturnType<typeof startMailbox>>;
-let app: ElectronApplication;
 let stop: (() => void) | undefined;
 let home: Page;
 let chrome: Browser;
@@ -25,7 +24,7 @@ const fits = () => phone.evaluate(() => document.documentElement.scrollWidth <= 
 beforeAll(async () => {
   mkdirSync(shots, { recursive: true });
   [site, box] = await Promise.all([startPractice(), startMailbox()]);
-  ({ app, page: home, stop } = await startApp({ APPAIED_PHONE_URL: box.url }));
+  ({ page: home, stop } = await startApp({ APPAIED_PHONE_URL: box.url }));
   chrome = iphone ? await webkit.launch() : await chromium.launch({ executablePath: findChrome()! });
   phone = await (await chrome.newContext({ ...devices[iphone ? 'iPhone 15' : 'Pixel 7'] })).newPage();
   phone.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
