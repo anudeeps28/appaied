@@ -14,3 +14,5 @@ npm run build:phone
 npx wrangler deploy --config relay/wrangler.jsonc --env=""
 npx wrangler pages deploy --cwd relay/page --branch main
 ```
+
+The `publish` workflow does this, and the website, on every change to main once the repo has the secrets `CLOUDFLARE_API_TOKEN` (Workers Scripts and Cloudflare Pages, edit) and `CLOUDFLARE_ACCOUNT_ID`. Without them it does nothing.

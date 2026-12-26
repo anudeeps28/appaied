@@ -1,0 +1,36 @@
+name: publish
+# Puts the website, the mailbox and the phone page online at Cloudflare. Does nothing until the repo has the two secrets.
+on:
+  push: { branches: [main], paths: ['site/**', 'relay/**', 'src/web/**', 'src/ui/**', 'src/link/**', 'src/shared/**', 'src/calls.ts', 'vite.phone.config.ts', 'package-lock.json', '.github/workflows/publish.yml'] }
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: publish }
+jobs:
+  cloudflare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - id: ready
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then echo "yes=1" >> "$GITHUB_OUTPUT"; else echo "::notice::No Cloudflare secrets, so nothing was published."; fi
+      - if: steps.ready.outputs.yes
+        uses: actions/checkout@v5
+      - if: steps.ready.outputs.yes
+        uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - if: steps.ready.outputs.yes
+        run: npm ci --ignore-scripts && npm run build:phone
+      - name: Mailbox first, so a new page never talks to an old one
+        if: steps.ready.outputs.yes
+        run: npx wrangler deploy --config relay/wrangler.jsonc --env=""
+      - if: steps.ready.outputs.yes
+        run: npx wrangler pages deploy --cwd relay/page --branch main
+      - if: steps.ready.outputs.yes
+        run: npx wrangler pages deploy site --project-name appaied --branch main
+      - name: Both answer
+        if: steps.ready.outputs.yes
+        run: curl -sSf -o /dev/null https://appaied.pages.dev/ && curl -sSf -o /dev/null https://appaied-phone.pages.dev/
