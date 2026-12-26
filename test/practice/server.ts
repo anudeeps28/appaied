@@ -66,6 +66,12 @@ const PAGES: Record<string, string> = {
   '/preset': page(`<form onsubmit="send(event)">${TWO}<fieldset><legend>I consent to data processing by partners</legend><label><input type=radio name=ok value=y checked> Yes</label><label><input type=radio name=ok value=n> No</label></fieldset><button>Submit</button></form>`, send + thanks),
   // A place that only counts when it is picked from the site's own list, which says nothing to screen readers.
   '/place': PLACE,
+  // Ashby's shape: Yes and No are buttons over a hidden box, and the star of a required question is only drawn by the styles.
+  '/yesno': page(`<style>.must::after{content:"*"}</style><form onsubmit="event.preventDefault();if(document.querySelectorAll('[aria-pressed=true]').length<2||!document.getElementById('ok').checked)return;send()">${TWO}
+${[['auth', 'Can you legally work in the US?'], ['office', 'Are you able to work from our office three days per week?']].map(([n, q]) => `<div><label class=must for=${n}>${q}</label><div role=group><button type=button aria-pressed=false onclick="pick(this)">Yes</button><button type=button aria-pressed=false onclick="pick(this)">No</button><input type=checkbox tabindex=-1 name=${n} style="display:none"></div></div>`).join('')}
+<fieldset style="border:0"><label class=must for=group>Arbitration</label><div><span><input type=checkbox id=ok name=arbitration></span><label for=ok>I acknowledge the arbitration agreement</label></div></fieldset>
+<fieldset style="border:0"><label for=group2>Updates</label><div><span><input type=checkbox id=news name=news></span><label for=news>I agree to be contacted about other jobs</label></div></fieldset><button>Submit application</button></form>`,
+  `function pick(b){for(const x of b.parentElement.querySelectorAll('button'))x.setAttribute('aria-pressed',x===b);const i=b.parentElement.querySelector('input');i.checked=true;i.value=b.textContent}${send}${thanks}`),
   // A choice that reads like a "choose one" hint, with the question outside the list.
   '/languages': page(`<form onsubmit="send(event)">${TWO}<div><div>Language Skill(s) (Check all that apply)<span>✱</span></div><div><ul>${['English', 'Hindi', 'Choose not to disclose'].map(o => `<li><label><input type=checkbox name=lang value="${o}" required><span>${o}</span></label></li>`).join('')}</ul></div></div><button>Submit</button></form>`, send + thanks),
   // Wipes the first thing typed, as sites do while they are still reading the resume.

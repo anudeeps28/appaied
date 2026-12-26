@@ -1,13 +1,15 @@
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { chromium, devices, type Browser, type ElectronApplication, type Page } from 'playwright-core';
+import { chromium, webkit, devices, type Browser, type ElectronApplication, type Page } from 'playwright-core';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { findChrome } from '../../src/browser/chrome.ts';
 import { startMailbox } from '../mailbox.ts';
 import { startPractice, type Practice } from '../practice/server.ts';
 import { startApp } from './start.ts';
 
-const shots = resolve('test/app/pictures');
+/** PHONE=iphone tries it in Safari's engine instead. Needs `npx playwright-core install webkit` once. */
+const iphone = process.env.PHONE === 'iphone';
+const shots = resolve(iphone ? 'test/app/pictures/iphone' : 'test/app/pictures');
 let site: Practice;
 let box: Awaited<ReturnType<typeof startMailbox>>;
 let app: ElectronApplication;
@@ -24,8 +26,8 @@ beforeAll(async () => {
   mkdirSync(shots, { recursive: true });
   [site, box] = await Promise.all([startPractice(), startMailbox()]);
   ({ app, page: home, stop } = await startApp({ APPAIED_PHONE_URL: box.url }));
-  chrome = await chromium.launch({ executablePath: findChrome()! });
-  phone = await (await chrome.newContext({ ...devices['Pixel 7'] })).newPage();
+  chrome = iphone ? await webkit.launch() : await chromium.launch({ executablePath: findChrome()! });
+  phone = await (await chrome.newContext({ ...devices[iphone ? 'iPhone 15' : 'Pixel 7'] })).newPage();
   phone.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   phone.on('pageerror', e => errors.push(String(e)));
   home.setDefaultTimeout(15_000);
@@ -60,6 +62,11 @@ it('connects with the code on the computer’s screen', async () => {
   const { link } = await home.evaluate(() => (window as unknown as { appaiedBridge: { call(n: string, a: unknown[]): Promise<{ data: { phones: { connecting: { link: string } } } }> } }).appaiedBridge.call('view', []).then(r => r.data.phones.connecting));
   await phone.goto('about:blank');
   await phone.goto(link);
+  if (iphone) {
+    await phone.getByText('Add AppAIed to your Home Screen').waitFor();
+    await shot('0-home-screen');
+    await tap('Use it here, without notifications');
+  }
   await phone.getByText('Computer connected').waitFor();
   expect(await phone.evaluate(() => location.hash)).toBe('');
   await home.getByText('Open right now').waitFor();
@@ -90,7 +97,12 @@ it('applies from the phone: asks, shows the answers, and sends only after the ta
   await home.getByLabel('Why this company?').fill('Changed at home.');
   await phone.waitForFunction(() => [...document.querySelectorAll('textarea,input')].some(e => (e as HTMLInputElement).value === 'Changed at home.')); // The phone shows what it would send.
   await phone.getByLabel('Why this company?').fill('Written on my phone.');
-  await phone.getByLabel(/I've read this and agree/).check();
+  const agree = phone.getByLabel(/I've read this and agree/);
+  await agree.evaluate(e => e.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await phone.waitForTimeout(500);
+  const at = (await agree.boundingBox())!;
+  await phone.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2);
+  expect(await agree.isChecked()).toBe(true);
   await shot('3-ready');
   expect(await fits()).toBe(true);
   expect(site.sent).toHaveLength(0);
@@ -104,7 +116,9 @@ it('applies from the phone: asks, shows the answers, and sends only after the ta
 it('fits every screen on a phone', async () => {
   await phone.reload();
   await phone.getByText('Computer connected').waitFor();
-  expect(await phone.getByRole('button', { name: 'Turn on notifications' }).evaluate(e => e.getBoundingClientRect().top)).toBeGreaterThan(50);
+  const ask = phone.getByRole('button', { name: 'Turn on notifications' });
+  if (iphone) expect(await ask.count()).toBe(0); // An iPhone only allows them from the Home Screen.
+  else expect(await ask.evaluate(e => e.getBoundingClientRect().top)).toBeGreaterThan(50);
   await home.getByRole('button', { name: 'Find jobs' }).click();
   await home.getByRole('button', { name: 'Check now' }).waitFor({ timeout: 60_000 });
   for (const [tab, name] of [[/^Inbox/, '1-inbox'], [/^Jobs/, '5-jobs'], [/^Now/, '6-now'], [/^Sent/, '7-applications'], [/^Answers/, '8-answers']] as const) {

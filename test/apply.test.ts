@@ -57,6 +57,25 @@ describe.concurrent('filling in and sending', () => {
     expect(sentTo('/place')).toEqual([expect.objectContaining({ selected: 'Indianapolis, IN, USA' })]);
   });
 
+  it('answers questions whose Yes and No are buttons, and sees which ones the form requires', async () => {
+    const { apps, id: a, app } = await fillIn('/yesno');
+    expect(app.state, app.error).toBe('needs_answer');
+    expect(answer(app, /legally work/i)).toMatchObject({ label: 'Can you legally work in the US?', type: 'radio', value: 'Yes', source: 'saved' });
+    expect(answer(app, /three days/i)).toMatchObject({ type: 'radio', options: ['Yes', 'No'], value: '', open: true });
+    expect(answer(app, /arbitration/i)).toMatchObject({ agreement: true, value: '', open: true });
+    expect(answer(app, /contacted/i)).toMatchObject({ agreement: true, value: '', open: false });
+    apps.answer(a, id(answer(app, /three days/i)), 'No', false);
+    const ready = await until(apps, a, 'ready', 'failed', 'needs_human');
+    expect(answer(ready, /three days/i).value).toBe('No');
+    expect(() => apps.submit(a)).toThrow(/still need you/);
+    apps.edit(a, id(answer(ready, /arbitration/i)), 'Yes');
+    apps.submit(a);
+    const sent = await until(apps, a, 'submitted', 'failed', 'needs_human', 'needs_answer');
+    expect(sent.state, sent.error).toBe('submitted');
+    expect(sentTo('/yesno')).toEqual([expect.objectContaining({ auth: 'Yes', office: 'No', arbitration: 'on' })]);
+    expect(sentTo('/yesno')[0]).not.toHaveProperty('news');
+  });
+
   it('asks a question by its own name, never by the name of one of its choices', async () => {
     const { app } = await fillIn('/languages');
     const asked = app.answers.find(x => x.type === 'checkboxes')!;

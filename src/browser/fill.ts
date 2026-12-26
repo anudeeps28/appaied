@@ -57,9 +57,13 @@ async function fillCombobox(frame: Frame, field: FormField, value: string): Prom
   return (await box.getAttribute('aria-autocomplete')) !== 'list' && (await box.inputValue()) === value;
 }
 
+/** A choice can be a real box, or a button that stays pressed. */
+const isOn = (box: Locator): Promise<boolean> => box.evaluate(el => (el.tagName === 'BUTTON' ? el.getAttribute('aria-pressed') === 'true' : (el as HTMLInputElement).checked));
+
 async function setChecked(frame: Frame, handle: string, on: boolean): Promise<void> {
   const box = at(frame, handle);
-  if ((await box.isChecked()) === on) return;
+  if (await isOn(box) === on) return;
+  if (await box.evaluate(el => el.tagName === 'BUTTON')) { await box.click(WAIT); await frame.page().waitForTimeout(100); return; }
   if (await box.isVisible()) await box.setChecked(on, { ...WAIT, force: true });
   else await box.evaluate((el: HTMLInputElement) => (el.labels?.[0] ?? el).click()); // Styled boxes hide the real input.
   if ((await box.isChecked()) !== on) await box.evaluate((el: HTMLInputElement) => el.click());
@@ -109,7 +113,7 @@ export async function fillField(frame: Frame, field: FormField, value: string): 
       const handle = match === undefined ? undefined : handles[field.options.indexOf(match)];
       if (!handle) return false;
       await setChecked(frame, handle, true);
-      return at(frame, handle).isChecked();
+      return isOn(at(frame, handle));
     }
     case 'checkboxes': {
       const wanted = value.split('\n').map(v => matchOption(field.options, v)).filter(v => v !== undefined);
