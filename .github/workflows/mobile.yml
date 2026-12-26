@@ -40,7 +40,9 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_7
+          # The pretend phone's own home screen sometimes hangs, and its message would cover the app. If ours hangs, the walk fails anyway.
           script: |
+            adb shell settings put global hide_error_dialogs 1
             adb install mobile/android/app/build/outputs/apk/debug/app-debug.apk
             mkdir -p shots && cd shots && maestro test ../mobile/flow.yaml --debug-output debug || (adb exec-out screencap -p > failed.png; adb logcat -d -t 400 > log.txt; exit 1)
       - if: always()
