@@ -170,8 +170,7 @@ function start(): void {
     applyTo: async ids => applications.add(jobs.approve(ids)),
     skipJob: async id => jobs.skip(id),
     async undoJob(id) {
-      const started = applications.list().find(a => a.job.id === id && a.state === 'approved');
-      if (started) applications.drop(started.id);
+      if (!applications.dropJob(id)) throw new Error('This application has moved on. Look at it again in your inbox.');
       jobs.undo(id);
     },
     answer: async (id, key, value, remember) => applications.answer(id, key, value, remember),

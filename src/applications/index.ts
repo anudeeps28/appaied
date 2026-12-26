@@ -25,6 +25,8 @@ export interface Applications {
   /** The one way anything is ever sent: the person's click on this application. */
   submit(id: string): void;
   drop(id: string): void;
+  /** Drops the application for this job, whatever stage it is at. False when it is being sent or may have been. */
+  dropJob(jobId: string): boolean;
   undoDrop(id: string): void;
   retry(id: string): void;
   openForPerson(id: string): Promise<void>;
@@ -41,6 +43,7 @@ export interface Applications {
   onChange(listener: () => void): void;
 }
 
+const DROPPABLE: Application['state'][] = ['approved', 'filling', 'needs_answer', 'ready', 'needs_human', 'failed'];
 const GAP_MS = 5 * 60_000;
 const TICK_MS = 4000;
 const RESUME = /resume|résumé|\bcv\b|curriculum/i;
@@ -79,6 +82,7 @@ export function createApplications(options: ApplicationsOptions): Applications {
   const patch = (id: string, change: Partial<Application>): void => {
     doc.update(d => ({ applications: d.applications.map(a => (a.id === id ? { ...a, ...change, updatedAt: Date.now() } : a)) }));
   };
+  const release = (id: string): void => { void held.get(id)?.close(); held.delete(id); atSubmit.delete(id); };
   const kick = (): void => { setTimeout(() => void tick(), 0); };
 
   // A crash or quit mid-way: filling starts again; a submit may or may not have gone out, so the person decides.
@@ -128,7 +132,7 @@ export function createApplications(options: ApplicationsOptions): Applications {
       async checkpoint(before) {
         let hadBrowser = false;
         while ((paused && !sending) || live.mode === 'you') {
-          if (!session.isOpen()) break;
+          if (!session.isOpen() || get(id).state === 'skipped') break;
           if (live.mode === 'you' && !hadBrowser) { hadBrowser = true; await before(); }
           await new Promise(r => setTimeout(r, 200));
         }
@@ -330,10 +334,18 @@ export function createApplications(options: ApplicationsOptions): Applications {
       patch(id, { state: 'submitting', formChanged: false, duringSubmit: false, pressed: false, error: '' });
       kick();
     },
-    drop(id) { expect(id, 'approved', 'filling', 'needs_answer', 'ready', 'needs_human', 'failed'); patch(id, { state: 'skipped' }); void held.get(id)?.close(); held.delete(id); },
+    drop(id) { expect(id, ...DROPPABLE); patch(id, { state: 'skipped' }); release(id); },
+    dropJob(jobId) {
+      const app = list().find(a => a.job.id === jobId && a.state !== 'skipped');
+      if (!app) return true;
+      if (app.maybeSent || !DROPPABLE.includes(app.state)) return false;
+      this.drop(app.id);
+      return true;
+    },
     undoDrop(id) { expect(id, 'skipped'); patch(id, { state: 'approved', resumed: get(id).startedAt !== null }); kick(); },
     retry(id) {
       expect(id, 'failed', 'needs_human');
+      release(id);
       patch(id, { state: 'approved', resumed: true, error: '', maybeSent: false, humanReason: null, duringSubmit: false, pressed: false });
       kick();
     },
@@ -346,13 +358,13 @@ export function createApplications(options: ApplicationsOptions): Applications {
       const app = expect(id, 'needs_human');
       // The click on Submit still stands for this application; only the site's check was in the way.
       if (app.duringSubmit) patch(id, { state: 'submitting', error: '' });
-      else { void held.get(id)?.close(); held.delete(id); patch(id, { state: 'approved', resumed: true, humanReason: null, error: '' }); }
+      else { release(id); patch(id, { state: 'approved', resumed: true, humanReason: null, error: '' }); }
       kick();
     },
     markSent(id) {
       expect(id, 'needs_human', 'failed', 'ready');
       patch(id, { state: 'submitted', sentAt: Date.now(), maybeSent: false, error: '', humanReason: null });
-      void held.get(id)?.close(); held.delete(id);
+      release(id);
     },
     setOutcome(id, state, nextStep) { expect(id, 'submitted', 'interview', 'closed'); patch(id, { state, nextStep }); },
     pause(on) { paused = on; restUntil = 0; setLive({ mode: on ? 'paused' : busy ? 'run' : 'idle' }); if (!on) kick(); },
