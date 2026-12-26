@@ -64,6 +64,27 @@ describe('the queue', () => {
     expect(opened[0]!.closed).toBe(true);
   });
 
+  it('keeps only a few pages open for the person', async () => {
+    const { browser, opened } = pretend('sign_in');
+    const { apps } = setUp(browser);
+    apps.add(jobs(6));
+    await expect.poll(() => apps.list().filter(a => a.state === 'needs_human').length).toBe(6);
+    expect(opened.map(o => o.closed)).toEqual([true, true, true, false, false, false]);
+  });
+
+  it('rests when nothing can be saved, instead of trying again at once', async () => {
+    const { browser } = pretend();
+    let full = false;
+    let tries = 0;
+    const { apps } = setUp(browser, 'Yes', { ...plain, encrypt: text => { if (full) { tries += 1; throw new Error('disk full'); } return plain.encrypt(text); } });
+    apps.pause(true);
+    apps.add(jobs(1));
+    full = true;
+    apps.pause(false);
+    await new Promise(r => setTimeout(r, 300));
+    expect(tries).toBe(1);
+  });
+
   it('starts no more forms in a day than the person allowed', async () => {
     const { browser, opened } = pretend();
     const { apps } = setUp(browser); // The limit is 10.

@@ -27,7 +27,8 @@ export async function readOptions(frame: Frame, field: FormField): Promise<strin
   }
 }
 
-async function fillCombobox(frame: Frame, field: FormField, value: string): Promise<boolean> {
+async function fillCombobox(frame: Frame, field: FormField, text: string): Promise<boolean> {
+  const value = text.replace(/\s+/g, ' ').trim(); // A line break would press Enter, and Enter can send a form.
   const box = at(frame, field.handle);
   const choose = async (): Promise<boolean> => {
     const { texts, list } = await openOptions(frame, field);

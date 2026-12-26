@@ -36,6 +36,15 @@ describe.concurrent('nothing goes out by accident', () => {
     expect(sentTo(path)).toHaveLength(1);
   });
 
+  it('a line break in an answer never presses Enter', async () => {
+    const session = await browser.openForm(`${site.url}/enter`);
+    const [field] = (await session.read()).fields;
+    await session.fill(field!, 'SAS\nR');
+    expect((await session.peek())[0]!.current).toBe('SAS R');
+    expect(sentTo('/enter')).toHaveLength(0);
+    await session.close();
+  });
+
   it('an old alert on the page is not taken for a refusal', async () => {
     const { apps, id } = await fillIn('/banner');
     apps.submit(id);

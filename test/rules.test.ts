@@ -6,7 +6,8 @@ import { findNext, findSubmit, matchOption, samePlace } from '../src/browser/rul
 import { titleFits, topYearlyPay, withinLimits, type Listing, type Want } from '../src/jobs/match.ts';
 import { coversSensitive, isAgreement, sensitivityOf } from '../src/profile/index.ts';
 import { openDoc, safeError, type FormField } from '../src/shared/index.ts';
-import { plain, tempDir } from './helpers.ts';
+import { proposeAnswers } from '../src/applications/writer.ts';
+import { fakeAi, job, plain, tempDir } from './helpers.ts';
 
 const field = (over: Partial<FormField>): FormField => ({ key: 'k', handle: 'h', label: 'Question', type: 'text', required: true, options: [], current: '', context: '', ...over });
 const says = (over: Partial<Proposal>): Proposal => ({ key: 'k', value: 'x', source: 'resume', sure: true, agreement: false, sensitivity: 'none', ...over });
@@ -79,6 +80,24 @@ describe('what may be answered without asking', () => {
     expect(decide(field({ label: 'Type your name below' }), 0, says({ value: 'Maya Rao', agreement: true }), [])).toMatchObject({ agreement: true, value: '' });
     expect(decide(field({ label: 'I have read the Code of Conduct', type: 'checkbox' }), 0, says({ value: 'Yes' }), [])).toMatchObject({ value: '', open: true });
     expect(decide(field({ label: 'I live near an office', type: 'checkbox' }), 0, says({ value: 'Yes' }), [])).toMatchObject({ value: '', open: true });
+  });
+  it('finds agreements and private questions in the choices too', () => {
+    const pick = (over: Partial<FormField>, value: string) => decide(field(over), 0, says({ value }), []);
+    expect(pick({ label: 'Applicant statement', type: 'radio', options: ['I agree to the arbitration terms', 'I do not agree'] }, 'I agree to the arbitration terms')).toMatchObject({ agreement: true, value: '', open: true });
+    expect(pick({ label: 'Before you apply', type: 'checkboxes', options: ['I certify this is true', 'I consent to a credit check'] }, 'I certify this is true')).toMatchObject({ agreement: true, value: '', open: true });
+    expect(pick({ label: 'Status', type: 'radio', options: ['I am a US citizen', 'I have a work visa'] }, 'I am a US citizen')).toMatchObject({ sensitivity: 'legal', value: '', open: true });
+    expect(pick({ label: 'Tools you use', type: 'checkboxes', options: ['SQL', 'Excel', 'R'] }, 'SQL\nR')).toMatchObject({ value: 'SQL\nR', open: false });
+  });
+  it('keeps private answers to private questions, and never shows them to Claude', async () => {
+    const own = { id: 's', group: 'work' as const, question: 'Do you have a disability?', value: 'Yes, I have a disability', alwaysAsk: false };
+    expect(decide(field({ label: 'Referral code' }), 0, says({ value: own.value, source: 'saved', savedId: 's' }), [own])).toMatchObject({ value: '', open: true });
+    expect(decide(field({ label: own.question }), 0, says({ value: '', source: 'saved', savedId: 's' }), [own])).toMatchObject({ value: own.value, source: 'saved', open: false });
+    let prompt = '';
+    const ai = { ...fakeAi, ask: async (o: Parameters<typeof fakeAi.ask>[0]) => { prompt = o.prompt; return { answers: [] }; } } as unknown as typeof fakeAi;
+    await proposeAnswers(ai, { job: job('https://x.example/1'), resume: 'Maya', saved: [own, { ...own, id: 'c', question: 'Where are you based?', value: 'Indianapolis' }], fields: [] });
+    expect(prompt).toContain('Indianapolis');
+    expect(prompt).toContain('Do you have a disability?');
+    expect(prompt).not.toContain(own.value);
   });
   it('never ticks an agreement, whatever the AI says', () => {
     const f = field({ label: 'I agree to the terms', type: 'checkbox', current: 'Yes' });

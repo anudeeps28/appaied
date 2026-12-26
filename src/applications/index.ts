@@ -49,6 +49,9 @@ const TICK_MS = 4000;
 const RESUME = /resume|résumé|\bcv\b|curriculum/i;
 const LETTER = /cover|letter|motivation/i;
 const OTHER_FILE = /transcript|sample|portfolio|certificat|licen[cs]e|reference|recommend|photo|picture|passport|\bid\b|diploma|degree|test|assignment|additional|supporting|other/i;
+/** Pages kept open for the person at once. The rest open again when they get to them. */
+const MOST_HELD = 3;
+const TROUBLE_REST_MS = 60_000;
 const LIMIT_REST_MS = 30 * 60_000;
 const OFFLINE_REST_MS = 2 * 60_000;
 const UNSURE = "I pressed submit, but the site didn't confirm it. Check before trying again, so it isn't sent twice.";
@@ -151,7 +154,12 @@ export function createApplications(options: ApplicationsOptions): Applications {
   }
 
   async function finish(id: string, session: FormSession, keep: boolean): Promise<void> {
-    if (keep && session.isOpen()) held.set(id, session);
+    if (keep && session.isOpen()) {
+      held.set(id, session);
+      // Never one where submit was pressed: that page is the only one that knows whether it went out.
+      const spare = [...held.keys()].filter(k => k !== id && !atSubmit.has(k) && !list().find(a => a.id === k)?.pressed);
+      spare.slice(0, Math.max(0, held.size - MOST_HELD)).forEach(release);
+    }
     else { held.delete(id); atSubmit.delete(id); await session.close(); }
   }
 
@@ -282,6 +290,7 @@ export function createApplications(options: ApplicationsOptions): Applications {
       await (next.send ? send(next.id) : fill(next.id));
     } catch (error) {
       if (next.send) unwritten.add(next.id);
+      restUntil = Date.now() + TROUBLE_REST_MS; // Most likely a full disk. Trying again at once would only fill the log.
       log.write({ step: 'run_failed', error });
     } finally {
       busy = false;
