@@ -1,4 +1,4 @@
-import { asked, createLine, fingerprint, keysFrom, newPair, seal, unseal, type FromComputer, type FromPhone, type Line, type PushTarget, type Reply, type Welcome } from '../link/index.ts';
+import { asked, createLine, fingerprint, idOf, keysFrom, newPair, OLDEST, seal, unseal, VERSION, type FromComputer, type FromPhone, type Line, type PushTarget, type Reply, type Welcome } from '../link/index.ts';
 import type { AppView } from '../shared/index.ts';
 import type { Bridge } from '../ui/index.ts';
 import { ahead } from './ahead.ts';
@@ -14,6 +14,8 @@ export interface Remote {
   /** Why the computer refused a tap that had waited for it. */
   refused(): string;
   notifies(): boolean;
+  /** Which side is too old for the other to understand, if any. */
+  tooOld(): 'phone' | 'computer' | null;
   allowPush(target: PushTarget): Promise<boolean>;
   again(): void;
   openInbox(): void;
@@ -33,10 +35,13 @@ export async function createRemote(phone: Known): Promise<Remote> {
   let waiting = 0;
   let refused = '';
   let newest = 0;
+  let tooOld: 'phone' | 'computer' | null = null;
   let toView: (view: AppView) => void = () => undefined;
   let toInbox: () => void = () => undefined;
   let listeners: (() => void)[] = [];
   const replies = new Map<number, (reply: Reply) => void>();
+  /** Taps the computer hasn't answered yet, by the name the mailbox knows them by. */
+  const onTheWay = new Map<string, () => void>();
   const first: ((view: AppView) => void)[] = [];
   const tell = (): void => listeners.forEach(l => l());
   /** What the computer said last. Typing it doesn't know about yet goes on top, so a field never jumps back. */
@@ -54,7 +59,7 @@ export async function createRemote(phone: Known): Promise<Remote> {
 
   let taking = Promise.resolve();
   const line: Line = createLine({
-    url: mailbox(), keys, side: 'phone', onFull: () => { waiting = Math.max(0, waiting - 1); tell(); },
+    url: mailbox(), keys, side: 'phone', onFull: () => { waiting = Math.max(0, waiting - 1); tell(); }, onKept: id => onTheWay.get(id)?.(),
     onChange: () => { if (line.state() === 'open' && line.otherThere()) void say({ kind: 'hello' }); tell(); },
     onData: data => { taking = taking.then(async () => take(await unseal(keys, 'computer', data) as FromComputer)).catch(() => undefined); }, // Not from our computer, so not for us.
   });
@@ -68,6 +73,9 @@ export async function createRemote(phone: Known): Promise<Remote> {
     }
     if (message.kind !== 'view' || message.n <= newest) return;
     newest = message.n;
+    const version = message.version ?? 1;
+    tooOld = version > VERSION ? 'phone' : version < OLDEST ? 'computer' : null;
+    if (tooOld) { tell(); return; } // Better the last screens and a word about it than wrong ones.
     notifies = message.notifies;
     waiting = 0;
     show(message.view);
@@ -75,9 +83,13 @@ export async function createRemote(phone: Known): Promise<Remote> {
   }
 
   let saying: Promise<unknown> = Promise.resolve();
-  /** Locks and sends in order. Returns the message's number, or null when there is no connection. */
-  function say(message: Without<FromPhone>): Promise<number | null> {
-    const sent = saying.then(async () => { const n = nextNumber(); return line.send(await seal(keys, 'phone', { n, ...message })) ? n : null; });
+  /** Locks and sends in order. Returns the message's number and name, or null when there is no connection. */
+  function say(message: Without<FromPhone>): Promise<{ n: number; id: string } | null> {
+    const sent = saying.then(async () => {
+      const n = nextNumber();
+      const data = await seal(keys, 'phone', { n, ...message });
+      return line.send(data) ? { n, id: idOf(data) } : null;
+    });
     saying = sent.catch(() => undefined);
     return sent;
   }
@@ -86,18 +98,21 @@ export async function createRemote(phone: Known): Promise<Remote> {
     refused = '';
     const app = view?.applications.find(a => a.id === args[0]);
     const seen = !app ? '' : name === 'submit' ? await fingerprint(app) : name === 'edit' || name === 'answer' ? await asked(app.answers, String(args[1])) : '';
-    const n = await say({ kind: 'call', name, args, ...(seen ? { seen } : {}) });
-    if (n === null) return { ok: false, error: NO_SIGNAL };
-    if (!line.otherThere()) {
+    const said = await say({ kind: 'call', name, args, ...(seen ? { seen } : {}) });
+    if (said === null) return { ok: false, error: NO_SIGNAL };
+    const { n, id } = said;
+    const kept = (): Reply => {
       waiting += 1;
       if (base) show(ahead(base, name, args));
       tell();
       return { ok: true };
-    }
+    };
+    if (!line.otherThere()) return kept();
     return new Promise(resolve => {
-      const done = (reply: Reply): void => { clearTimeout(limit); replies.delete(n); resolve(reply); };
+      const done = (reply: Reply): void => { clearTimeout(limit); replies.delete(n); onTheWay.delete(id); resolve(reply); };
       const limit = setTimeout(() => done({ ok: false, error: 'Your computer hasn’t answered yet. Look again in a moment before you repeat it.' }), REPLY_MS);
       replies.set(n, done);
+      onTheWay.set(id, () => done(kept())); // It had just fallen asleep.
     });
   }
 
@@ -145,6 +160,7 @@ export async function createRemote(phone: Known): Promise<Remote> {
     waiting: () => waiting,
     refused: () => refused,
     notifies: () => notifies,
+    tooOld: () => tooOld,
     allowPush: async target => await say({ kind: 'push', target }) !== null,
     again: () => line.again(),
     openInbox: () => toInbox(),

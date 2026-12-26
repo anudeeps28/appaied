@@ -12,7 +12,12 @@ export function ahead(view: AppView, name: string, args: unknown[]): AppView {
     case 'retry': return app({ state: 'approved' });
     case 'markSent': return app({ state: 'submitted', sentAt: Date.now() });
     case 'edit': return app({ answers: answered(args[1], args[2]) });
-    case 'answer': { const answers = answered(args[1], args[2]); return app({ answers, ...(answers.some(a => a.open && !a.agreement) ? {} : { state: 'approved' }) }); }
+    case 'answer': {
+      const answers = answered(args[1], args[2]);
+      // The same rule as in `applications`: agreements hold things up only when one was the question.
+      const agreed = answers.some(a => `${a.step}/${a.key}` === args[1] && a.agreement);
+      return app({ answers, ...(answers.some(a => a.open && (!a.agreement || agreed)) ? {} : { state: 'approved' }) });
+    }
     case 'skipJob': return jobs([id], 'skipped');
     case 'applyTo': return jobs(args[0] as unknown[], 'approved');
     case 'changeSettings': return { ...view, settings: { ...view.settings, ...(args[0] as object) } };

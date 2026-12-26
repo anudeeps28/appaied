@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { encode } from 'uqr';
-import { ALLOWED, asked, createLine, fingerprint, keysFrom, newCode, newPair, PHONE_SETTINGS, seal, unseal, type FromComputer, type Line, type PushTarget, type Reply, type Welcome } from '../link/index.ts';
+import { ALLOWED, asked, createLine, fingerprint, keysFrom, newCode, newPair, PHONE_SETTINGS, seal, unseal, VERSION, type FromComputer, type Line, type PushTarget, type Reply, type Welcome } from '../link/index.ts';
 import { openDoc, type AppView, type Cipher, type Log, type PhonesView } from '../shared/index.ts';
 import { fromPhone, isPublic, type Message } from './check.ts';
 import { newPushKeys, sendPush, type PushKeys } from './push.ts';
@@ -88,7 +88,7 @@ export function createPhones(options: {
     const text = JSON.stringify([view, phone.target !== null]);
     if (!always && text === me.viewed) return;
     me.viewed = text;
-    await me.send({ kind: 'view', view, notifies: phone.target !== null } as Omit<FromComputer, 'n'>);
+    await me.send({ kind: 'view', version: VERSION, view, notifies: phone.target !== null } as Omit<FromComputer, 'n'>);
   }
 
   async function answer(message: Extract<Message, { kind: 'call' }>): Promise<Reply> {

@@ -6,6 +6,14 @@ export interface WebTarget { endpoint: string; keys: { p256dh: string; auth: str
 export interface AppTarget { service: 'apple' | 'google'; token: string }
 export type PushTarget = WebTarget | AppTarget;
 
+/**
+ * The page, the store apps and the computer all update on their own time, so new things in a message are optional and nothing old is
+ * taken away. When that can't be done, this goes up, and the older side tells the person to update.
+ */
+export const VERSION = 1;
+/** The oldest computer this page still understands. */
+export const OLDEST = 1;
+
 export interface Welcome { code: string; pushKey: string }
 
 /** `n` only ever goes up, so a message can't be used twice. */
@@ -17,7 +25,7 @@ export type FromPhone = { n: number } & (
 
 export type FromComputer = { n: number } & (
   | { kind: 'welcome'; key: string; /** The phone's own `Welcome`, locked for that phone alone. */ box: string }
-  | { kind: 'view'; view: AppView; notifies: boolean }
+  | { kind: 'view'; version: number; view: AppView; notifies: boolean }
   | { kind: 'reply'; to: number; reply: Reply });
 
 /** All a phone may ask for. Signing in, files, setup and connecting phones stay on the computer. */

@@ -1,11 +1,11 @@
-import { useEffect, useReducer, useRef, useState } from 'react';
+import { Component, useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App, Brand } from '../ui/index.ts';
 import './phone.css';
 import { createDemo } from './demo.ts';
 import { askToNotify, canNotify, mayNotify } from './device.ts';
 import { createRemote, type Remote } from './remote.ts';
-import { forgetAll, keepKnown, known, type Known } from './store.ts';
+import { forgetAll, forgetView, keepKnown, known, type Known } from './store.ts';
 import { STORE } from './store-app.ts';
 import { Welcome } from './Welcome.tsx';
 
@@ -42,6 +42,26 @@ function AskToNotify({ remote, pushKey }: { remote: Remote; pushKey: string }) {
   );
 }
 
+const TOO_OLD = {
+  computer: 'AppAIed on your computer is too old for this phone. Open it there and update it.',
+  phone: STORE ? 'Your computer has a newer AppAIed. Update the app on this phone.' : 'Your computer has a newer AppAIed. Close this page and open it again.',
+};
+
+/** Without this, one screen that can't be drawn leaves an empty page, and the kept copy would do it again next time. */
+class Guard extends Component<{ children: ReactNode }, { broken: boolean }> {
+  override state = { broken: false };
+  static getDerivedStateFromError(): { broken: boolean } { return { broken: true }; }
+  override componentDidCatch(): void { forgetView(); }
+  override render(): ReactNode {
+    if (!this.state.broken) return this.props.children;
+    return (
+      <main className="page" role="alert"><h1>I can't show this screen</h1>
+        <p className="muted" style={{ margin: '8px 0 18px' }}>If it happens again, update AppAIed on your computer and on this phone.</p>
+        <button className="primary" onClick={() => location.reload()}>Open it again</button></main>
+    );
+  }
+}
+
 /** `phone` is null while someone looks around with example jobs. */
 function Connected({ phone, lost }: { phone: Known | null; lost: () => void }) {
   const [remote, setRemote] = useState<Remote | null>(null);
@@ -63,11 +83,13 @@ function Connected({ phone, lost }: { phone: Known | null; lost: () => void }) {
   if (!remote) return null;
   const status = remote.status();
   const n = remote.waiting();
+  const old = remote.tooOld();
   return (
     <>
       <header className="top"><Brand />{phone ? <span className={`dot ${status}`} role="status">{SAYS[status]}</span> : <span className="dot">Example</span>}</header>
       {!phone && <p className="away row spread"><span>These jobs are made up, and nothing is sent.</span><button className="link" onClick={lost}>Connect your computer</button></p>}
       {status === 'away' && <p className="away" role="status">{n ? `${n === 1 ? 'Your last tap is' : `Your last ${n} taps are`} saved. Your computer does ${n === 1 ? 'it' : 'them'} when it's back.` : 'Turn on your computer and open AppAIed. What you tap now waits for it, for up to a day.'}</p>}
+      {old && <p className="away" role="alert">{TOO_OLD[old]}</p>}
       {remote.refused() && <p className="away" role="alert">{remote.refused()}</p>}
       {phone && <AskToNotify remote={remote} pushKey={phone.pushKey} />}
       <App />
@@ -85,4 +107,4 @@ function Phone() {
 }
 
 if (!STORE && 'serviceWorker' in navigator) void navigator.serviceWorker.register('/sw.js').catch(() => undefined);
-createRoot(document.getElementById('root')!).render(<Phone />);
+createRoot(document.getElementById('root')!).render(<Guard><Phone /></Guard>);

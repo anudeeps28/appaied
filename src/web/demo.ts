@@ -99,6 +99,6 @@ export async function createDemo(): Promise<Remote> {
       onInbox: listener => { toInbox = listener; },
       onPicture: () => undefined,
     },
-    status: () => 'here', waiting: () => 0, refused: () => '', notifies: () => false, allowPush: async () => false, again: () => undefined, openInbox: () => toInbox(), onChange: () => () => undefined,
+    status: () => 'here', waiting: () => 0, refused: () => '', notifies: () => false, tooOld: () => null, allowPush: async () => false, again: () => undefined, openInbox: () => toInbox(), onChange: () => () => undefined,
   };
 }

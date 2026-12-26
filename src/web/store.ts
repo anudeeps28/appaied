@@ -11,6 +11,7 @@ export const known = (): Known | null => read<Known>(KNOWN);
 export const keepKnown = (k: Known): void => localStorage.setItem(KNOWN, JSON.stringify(k));
 export const lastView = (): AppView | null => read<AppView>(VIEW);
 export const keepView = (view: AppView): void => { try { localStorage.setItem(VIEW, JSON.stringify(view)); } catch { localStorage.removeItem(VIEW); } }; // Too big to keep is no problem.
+export const forgetView = (): void => localStorage.removeItem(VIEW);
 export const forgetAll = (): void => { [KNOWN, VIEW, COUNT].forEach(k => localStorage.removeItem(k)); };
 
 /** The next message number. It only goes up, also after the app was closed. */

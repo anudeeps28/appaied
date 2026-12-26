@@ -9,10 +9,10 @@ const freePort = (): Promise<number> => new Promise(done => {
 });
 
 /** The real mailbox with its real settings, running on this computer only. */
-export async function startMailbox(): Promise<{ url: string; close(): void }> {
+export async function startMailbox(...vars: string[]): Promise<{ url: string; close(): void }> {
   mkdirSync('out/phone', { recursive: true });
   const port = await freePort();
-  const child = spawn(process.execPath, [resolve('node_modules/wrangler/bin/wrangler.js'), 'dev', '--config', 'relay/wrangler.jsonc', '--env', 'local', '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', '0', '--persist-to', tempDir()],
+  const child = spawn(process.execPath, [resolve('node_modules/wrangler/bin/wrangler.js'), 'dev', '--config', 'relay/wrangler.jsonc', '--env', 'local', '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', '0', '--persist-to', tempDir(), ...vars.flatMap(v => ['--var', v])],
     { env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
   let said = '';
   child.stdout.on('data', d => { said += d; });

@@ -5,22 +5,27 @@
 import { DurableObject } from 'cloudflare:workers';
 import { notify, readAsk, type NotifyKeys } from './notify.ts';
 
-interface Env extends NotifyKeys { ROOMS: DurableObjectNamespace<Room>; ASSETS?: Fetcher; TRIES?: Limit; NEW_ROOMS?: Limit }
+interface Env extends NotifyKeys { ROOMS: DurableObjectNamespace<Room>; ASSETS?: Fetcher; TRIES?: Limit; NEW_ROOMS?: Limit; /** For tests. */ QUIET_MS?: string }
 interface Limit { limit(o: { key: string }): Promise<{ success: boolean }> }
 type Side = 'computer' | 'phone';
 
 const MOST_BYTES = 4 * 1024 * 1024;
 const MOST_WAITING = 100;
-const MOST_WAITING_BYTES = 256 * 1024;
+const MOST_TAP_BYTES = 32 * 1024;
+const MOST_WAITING_BYTES = 1024 * 1024; // All of them together.
 const MOST_A_MINUTE = 300;
 const MOST_NEWS_AN_HOUR = 20;
 const WAIT_MS = 24 * 60 * 60 * 1000;
 const UNUSED_MS = 60 * 24 * 60 * 60 * 1000;
 const GONE = 4404;
+const REPLACED = 4409;
+/** A computer pings every 50 seconds. One that fell asleep says no goodbye, so silence has to count as one. */
+const QUIET_MS = 75_000;
+const ID_BYTES = 12;
 const HEX = /^[0-9a-f]{64}$/;
 
-const digest = async (text: string): Promise<string> =>
-  [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map(b => b.toString(16).padStart(2, '0')).join('');
+const hex = (bytes: Uint8Array): string => [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
+const digest = async (text: string): Promise<string> => hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))));
 
 /** One home or phone. With the newer addresses everyone gets billions, so there only the first half counts. */
 function sender(request: Request): string {
@@ -45,7 +50,6 @@ export default {
 export class Room extends DurableObject<Env> {
   minute = 0;
   count = 0;
-  news: number[] = [];
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -85,15 +89,17 @@ export class Room extends DurableObject<Env> {
         this.setUp();
         this.ctx.storage.sql.exec('INSERT INTO room VALUES (?, ?)', mine, phoneDigest);
       }
-      await this.ctx.storage.setAlarm(Date.now() + UNUSED_MS);
-      this.ctx.getWebSockets('computer').forEach(old => old.close(1000, 'replaced'));
+      await this.ctx.storage.put('usedAt', Date.now());
+      this.ctx.getWebSockets('computer').forEach(old => this.end(old, REPLACED, 'replaced'));
     }
     this.ctx.acceptWebSocket(server, [side]);
+    server.serializeAttachment(Date.now());
     const other = side === 'computer' ? 'phone' : 'computer';
+    if (side === 'phone') this.dropQuiet();
     const others = this.live(other);
     server.send(others.length > 0 ? 'there' : 'away');
     others.forEach(s => s.send('there'));
-    if (side === 'computer') this.handOver(server);
+    if (side === 'computer') { this.handOver(server); await this.ctx.storage.setAlarm(Date.now() + UNUSED_MS); }
     return answer;
   }
 
@@ -101,10 +107,31 @@ export class Room extends DurableObject<Env> {
     return this.ctx.getWebSockets(side).filter(s => s !== but && s.readyState === WebSocket.OPEN);
   }
 
+  /** Said in words too: a close can take a while to arrive. */
+  end(ws: WebSocket, code: number, word: string): void {
+    if (ws.readyState !== WebSocket.OPEN) return;
+    ws.send(word);
+    ws.close(code, word);
+  }
+
+  /** Lets go of computers that stopped answering, and tells the phone. */
+  dropQuiet(): void {
+    const since = Date.now() - Number(this.env.QUIET_MS ?? QUIET_MS);
+    const quiet = this.live('computer').filter(s => Math.max(this.ctx.getWebSocketAutoResponseTimestamp(s)?.getTime() ?? 0, Number(s.deserializeAttachment())) < since);
+    quiet.forEach(s => this.end(s, 1001, 'quiet'));
+    if (quiet.length > 0 && this.live('computer').length === 0) this.live('phone').forEach(s => s.send('away'));
+  }
+
+  /** The taps that are still young enough to count. */
+  fresh(): { at: number; data: ArrayBuffer }[] {
+    return this.ctx.storage.sql.exec<{ at: number; data: ArrayBuffer }>('SELECT at, data FROM waiting WHERE at > ? ORDER BY id', Date.now() - WAIT_MS).toArray();
+  }
+  keep(at: number, data: ArrayBuffer): void { this.ctx.storage.sql.exec('INSERT INTO waiting (at, data) VALUES (?, ?)', at, data); }
+
   /** Gives the computer the taps that waited for it. */
-  handOver(computer: WebSocket): void {
+  handOver(computer?: WebSocket): void {
     const { sql } = this.ctx.storage;
-    for (const { data } of sql.exec<{ data: ArrayBuffer }>('SELECT data FROM waiting WHERE at > ? ORDER BY id', Date.now() - WAIT_MS).toArray()) computer.send(data);
+    if (computer) for (const { data } of this.fresh()) computer.send(data);
     sql.exec('DELETE FROM waiting');
   }
 
@@ -115,6 +142,14 @@ export class Room extends DurableObject<Env> {
     return this.count > MOST_A_MINUTE;
   }
 
+  /** Written down, because everything in memory goes when the room falls asleep. */
+  async mayTell(): Promise<boolean> {
+    const news = (await this.ctx.storage.get<number[]>('news') ?? []).filter(at => at > Date.now() - 60 * 60 * 1000);
+    if (news.length >= MOST_NEWS_AN_HOUR) return false;
+    await this.ctx.storage.put('news', [...news, Date.now()]);
+    return true;
+  }
+
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const side = this.ctx.getTags(ws)[0];
     if (this.tooMany()) { ws.close(1008, 'too many'); return; }
@@ -123,22 +158,23 @@ export class Room extends DurableObject<Env> {
       if (message === 'forget') { await this.forget(); return; }
       const ask = readAsk(message);
       if (!ask) return;
-      this.news = this.news.filter(at => at > Date.now() - 60 * 60 * 1000);
-      if (this.news.length >= MOST_NEWS_AN_HOUR) { ws.send('notified failed'); return; }
-      this.news = [...this.news, Date.now()];
+      if (!await this.mayTell()) { ws.send('notified failed'); return; }
       const told = await notify(ask, this.env);
       if (ws.readyState === WebSocket.OPEN) ws.send(`notified ${told}`);
       return;
     }
     if (message.byteLength > MOST_BYTES) { ws.close(1009, 'too big'); return; }
+    if (side === 'phone') this.dropQuiet();
     const to = this.live(side === 'computer' ? 'phone' : 'computer');
     to.forEach(s => s.send(message));
     if (to.length > 0 || side === 'computer') return;
     const { sql } = this.ctx.storage;
     sql.exec('DELETE FROM waiting WHERE at <= ?', Date.now() - WAIT_MS);
-    const waiting = sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM waiting').one().n;
-    if (waiting < MOST_WAITING && message.byteLength <= MOST_WAITING_BYTES) sql.exec('INSERT INTO waiting (at, data) VALUES (?, ?)', Date.now(), message);
-    else ws.send('full');
+    const { n, size } = sql.exec<{ n: number; size: number }>('SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(data)), 0) AS size FROM waiting').one();
+    if (n >= MOST_WAITING || message.byteLength > MOST_TAP_BYTES || size + message.byteLength > MOST_WAITING_BYTES) { ws.send('full'); return; }
+    this.keep(Date.now(), message);
+    ws.send(`kept ${hex(new Uint8Array(message.slice(0, ID_BYTES)))}`);
+    if (n === 0) await this.ctx.storage.setAlarm(Date.now() + WAIT_MS);
   }
 
   async webSocketClose(ws: WebSocket): Promise<void> {
@@ -147,17 +183,22 @@ export class Room extends DurableObject<Env> {
   }
   async webSocketError(ws: WebSocket): Promise<void> { await this.webSocketClose(ws); }
 
-  /** Rooms nobody uses go away by themselves. */
+  /** Taps nobody fetched go after a day, and rooms nobody uses after two months. */
   async alarm(): Promise<void> {
-    if (this.live('computer').length > 0) await this.ctx.storage.setAlarm(Date.now() + UNUSED_MS);
-    else await this.forget();
+    if (!this.passes()) return;
+    const young = this.fresh();
+    this.handOver();
+    young.forEach(({ at, data }) => this.keep(at, data));
+    if (this.live('computer').length > 0) await this.ctx.storage.put('usedAt', Date.now());
+    const until = (await this.ctx.storage.get<number>('usedAt') ?? Date.now()) + UNUSED_MS;
+    if (until <= Date.now()) await this.forget();
+    else await this.ctx.storage.setAlarm(Math.min(until, young[0] ? young[0].at + WAIT_MS : until));
   }
 
   async forget(): Promise<void> {
     const all = this.ctx.getWebSockets();
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
-    // Said in words too: a close can take a while to arrive.
-    for (const s of all) if (s.readyState === WebSocket.OPEN) { s.send('gone'); s.close(GONE, 'gone'); }
+    all.forEach(s => this.end(s, GONE, 'gone'));
   }
 }

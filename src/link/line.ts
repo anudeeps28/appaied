@@ -17,6 +17,10 @@ export interface Line {
 }
 
 const GONE = 4404;
+/** Another computer took this one's place, for example a new one that got a copy of the old one's files. */
+const REPLACED = 4409;
+const REPLACED_WAIT_MS = 15 * 60_000;
+const STEADY_MS = 60_000;
 const PING_MS = 50_000;
 const ANSWER_MS = 10_000;
 const FIRST_WAIT_MS = 1000;
@@ -25,7 +29,7 @@ const NOTIFY_MS = 25_000;
 type Told = 'sent' | 'gone' | 'failed';
 
 /** One side's connection to the mailbox. It comes back by itself after a break, with longer and longer waits. */
-export function createLine(options: { url: string; keys: Keys; side: Side; onData: (data: ArrayBuffer) => void; onChange: () => void; onFull?: () => void; /** Never opens a new room, only one that is there. */ onlyKnown?: boolean }): Line {
+export function createLine(options: { url: string; keys: Keys; side: Side; onData: (data: ArrayBuffer) => void; onChange: () => void; onFull?: () => void; /** The mailbox keeps this message until the computer is back. */ onKept?: (id: string) => void; /** Never opens a new room, only one that is there. */ onlyKnown?: boolean }): Line {
   const { keys, side } = options;
   let state: LineState = 'connecting';
   let there = false;
@@ -35,6 +39,7 @@ export function createLine(options: { url: string; keys: Keys; side: Side; onDat
   let retry: ReturnType<typeof setTimeout> | undefined;
   let ping: ReturnType<typeof setInterval> | undefined;
   let answer: ReturnType<typeof setTimeout> | undefined;
+  let steady: ReturnType<typeof setTimeout> | undefined;
   /** The mailbox answers in order. */
   let asked: ((told: Told) => void)[] = [];
 
@@ -44,7 +49,7 @@ export function createLine(options: { url: string; keys: Keys; side: Side; onDat
     there = other;
     options.onChange();
   };
-  const quiet = (): void => { clearInterval(ping); clearTimeout(answer); clearTimeout(retry); };
+  const quiet = (): void => { clearInterval(ping); clearTimeout(answer); clearTimeout(retry); clearTimeout(steady); };
 
   function lost(code: number): void {
     quiet();
@@ -53,6 +58,7 @@ export function createLine(options: { url: string; keys: Keys; side: Side; onDat
     if (closed) return;
     if (code === GONE) { set('gone', false); return; }
     set('connecting', false);
+    if (code === REPLACED) wait = REPLACED_WAIT_MS; // Coming straight back would push the other one out, forever.
     retry = setTimeout(() => void start(), wait * (0.75 + Math.random() / 2));
     wait = Math.min(wait * 2, LONGEST_WAIT_MS);
   }
@@ -74,7 +80,7 @@ export function createLine(options: { url: string; keys: Keys; side: Side; onDat
       clearTimeout(answer);
       answer = setTimeout(() => { end(0); mine.close(); }, ANSWER_MS); // A dead line can look open for minutes.
     };
-    mine.onopen = () => { wait = FIRST_WAIT_MS; ping = setInterval(check, PING_MS); };
+    mine.onopen = () => { steady = setTimeout(() => { wait = FIRST_WAIT_MS; }, STEADY_MS); ping = setInterval(check, PING_MS); };
     mine.onclose = ({ code }) => end(code);
     mine.onerror = () => undefined; // onclose follows.
     mine.onmessage = ({ data }) => {
@@ -83,8 +89,9 @@ export function createLine(options: { url: string; keys: Keys; side: Side; onDat
       else if (data === 'pong') clearTimeout(answer);
       else if (data === 'full') options.onFull?.();
       else if (data.startsWith('notified ')) asked.shift()?.(data === 'notified sent' ? 'sent' : data === 'notified gone' ? 'gone' : 'failed');
-      else if (data === 'gone') { end(GONE); mine.close(); }
-      else set('open', data === 'there');
+      else if (data === 'gone' || data === 'replaced' || data === 'quiet') { end(data === 'gone' ? GONE : data === 'replaced' ? REPLACED : 0); mine.close(); }
+      else if (data.startsWith('kept ')) options.onKept?.(data.slice(5));
+      else if (data === 'there' || data === 'away') set('open', data === 'there'); // Anything else is from a newer mailbox.
     };
   }
   void start();

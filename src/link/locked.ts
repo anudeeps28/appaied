@@ -55,6 +55,9 @@ export async function seal(keys: Pick<Keys, 'lock'>, from: Side, message: unknow
   return all;
 }
 
+/** Names a locked message, so the mailbox can say which one it kept. */
+export const idOf = (data: Bytes): string => hex(data.slice(0, IV_BYTES));
+
 /** Unlocks one message. Fails when it was changed, or was not written by `from`. */
 export async function unseal(keys: Pick<Keys, 'lock'>, from: Side, data: ArrayBuffer): Promise<unknown> {
   const all = new Uint8Array(data);

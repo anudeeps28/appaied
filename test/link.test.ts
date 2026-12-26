@@ -1,10 +1,12 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { createLine, keysFrom, newCode, seal, unseal, type Keys, type Line, type Side } from '../src/link/index.ts';
+import { createLine, idOf, keysFrom, newCode, seal, unseal, type Keys, type Line, type Side } from '../src/link/index.ts';
 import { startMailbox } from './mailbox.ts';
 
+/** Short, so a test can wait for it. Lines here ping after 50 seconds, so they all count as asleep after this. */
+const QUIET_MS = 4000;
 let box: Awaited<ReturnType<typeof startMailbox>>;
 let lines: Line[] = [];
-beforeAll(async () => { box = await startMailbox(); });
+beforeAll(async () => { box = await startMailbox(`QUIET_MS:${QUIET_MS}`); });
 afterAll(async () => { lines.forEach(l => l.close()); await box.close(); });
 
 function join(keys: Keys, side: Side) {
@@ -78,4 +80,30 @@ it('turns away strangers, and a phone that was disconnected', async () => {
   await open(phone.line);
   computer.line.forget();
   await expect.poll(() => phone.line.state()).toBe('gone');
+});
+
+it('keeps a tap for a computer that fell asleep without a word, and says so', async () => {
+  const keys = await keysFrom(newCode());
+  const computer = join(keys, 'computer');
+  await open(computer.line);
+  const kept: string[] = [];
+  const phone = createLine({ url: box.url, keys, side: 'phone', onData: () => undefined, onChange: () => undefined, onKept: id => kept.push(id) });
+  lines = [...lines, phone];
+  await expect.poll(() => phone.otherThere(), { timeout: 3000 }).toBe(true);
+  await new Promise(r => setTimeout(r, QUIET_MS + 500));
+  const tap = await seal(keys, 'phone', { tap: 1 });
+  phone.send(tap);
+  await expect.poll(() => kept).toEqual([idOf(tap)]);
+  await expect.poll(() => computer.got, { timeout: 8000 }).toEqual([{ tap: 1 }]); // This one was only quiet, so it comes back and gets it.
+});
+
+it('two computers with the same files do not keep pushing each other out', async () => {
+  const keys = await keysFrom(newCode());
+  const old = join(keys, 'computer');
+  await open(old.line);
+  const moved = join(keys, 'computer');
+  await open(moved.line);
+  await expect.poll(() => old.line.state()).toBe('connecting');
+  await new Promise(r => setTimeout(r, 2500)); // It used to be back after one.
+  expect([old.line.state(), moved.line.state()]).toEqual(['connecting', 'open']);
 });
