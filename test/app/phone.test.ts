@@ -85,7 +85,7 @@ it('applies from the phone: asks, shows the answers, and sends only after the ta
   await shot('2-question');
   await tap('Yes');
   await tap('Send answer');
-  await tap(/Ready to submit/);
+  await phone.getByText('Got it, finishing the form').waitFor();
   const submit = phone.getByRole('button', { name: 'Submit application' });
   await submit.waitFor();
   expect(await submit.isDisabled()).toBe(true);

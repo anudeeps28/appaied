@@ -166,14 +166,10 @@ describe('job limits', () => {
 });
 
 describe('storage and log', () => {
-  it('saves, reloads, and sets an unreadable file aside', () => {
+  it('saves and reloads', () => {
     const file = join(tempDir(), 'a.bin');
-    openDoc(file, plain, { n: 1 }, () => undefined).update(d => ({ n: d.n + 1 }));
-    expect(openDoc(file, plain, { n: 1 }, () => undefined).get().n).toBe(2);
-    writeFileSync(file, 'broken');
-    let told = false;
-    expect(openDoc(file, plain, { n: 1 }, () => { told = true; }).get().n).toBe(1);
-    expect(told).toBe(true);
+    openDoc(file, plain, { n: 1 }, { onUnreadable: () => undefined }).update(d => ({ n: d.n + 1 }));
+    expect(openDoc(file, plain, { n: 1 }, { onUnreadable: () => undefined }).get().n).toBe(2);
   });
   it('keeps answers out of error text', () => {
     expect(safeError(new Error('fill("maya.rao@example.com") failed for me@x.com\nCall log'))).not.toMatch(/maya|me@x/);

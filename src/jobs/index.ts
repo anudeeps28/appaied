@@ -1,13 +1,13 @@
 import { join } from 'node:path';
 import type { Ai } from '../ai/index.ts';
 import type { Browser } from '../browser/index.ts';
-import { resumeText, type Profile } from '../profile/index.ts';
-import { openDoc, Problem, type AccountSite, type AccountView, type Cipher, type Job, type JobsView, type Log, type Site, type SiteNotice } from '../shared/index.ts';
+import { resumeText, siteOf, type Profile } from '../profile/index.ts';
+import { openDoc, Problem, unreadable, type AccountSite, type AccountView, type Cipher, type Job, type JobsView, type Log, type Site, type SiteNotice } from '../shared/index.ts';
 import { readGreenhouse, searchGreenhouse } from './greenhouse.ts';
 import { ACCOUNTS, waitForSignIn } from './accounts.ts';
 import { searchIndeed } from './indeed.ts';
 import { searchLinkedIn, SiteNeedsPerson } from './linkedin.ts';
-import { nextCheck, CHECK_HOURS, sameDay } from './schedule.ts';
+import { nextCheck, CHECK_HOURS, retryIn, sameDay } from './schedule.ts';
 import { JOBS_PER_SITE, rank, readWant, sameJob, toJob, withinLimits, type Listing, type Want } from './match.ts';
 
 const STRONG = 70;
@@ -18,7 +18,21 @@ const CHECKS_PER_DAY = CHECK_HOURS.length;
 const DAY = 86_400_000;
 const FORGET_AFTER = 30 * DAY;
 
-interface JobsData { jobs: Job[]; seen: string[]; lastCheckAt: number | null; lastCheckFound: number; linkedInChecks: number[]; indeedChecks?: number[]; signedIn?: AccountSite[]; want: { text: string; value: Want } | null }
+interface JobsData { jobs: Job[]; seen: string[]; lastCheckAt: number | null; lastCheckFound: number; linkedInChecks: number[]; indeedChecks: number[]; signedIn: AccountSite[]; want: { text: string; value: Want } | null }
+
+const EMPTY: JobsData = { jobs: [], seen: [], lastCheckAt: null, lastCheckFound: 0, linkedInChecks: [], indeedChecks: [], signedIn: [], want: null };
+
+/** A job that was decided on long ago only has to be recognised, not read again. */
+const upgrade = (saved: JobsData): JobsData => ({
+  ...saved,
+  jobs: saved.jobs.map(j => (j.description && (j.status === 'skipped' || j.status === 'approved') && Date.now() - j.foundAt > FORGET_AFTER ? { ...j, description: '' } : j)),
+});
+
+/** No job site could be reached at all, so this check never really happened. */
+class NoConnection extends Problem {
+  constructor() { super('offline', "I couldn't reach any job site. Check your internet connection. I'll try again soon."); }
+}
+const isOffline = (error: unknown): boolean => (error instanceof Problem ? error.code === 'offline' : /ERR_(INTERNET_DISCONNECTED|NAME_NOT_RESOLVED|NETWORK_CHANGED|ADDRESS_UNREACHABLE|PROXY_CONNECTION_FAILED)/.test(String(error)));
 
 export interface Jobs {
   view(): JobsView;
@@ -39,13 +53,14 @@ export interface Jobs {
 
 export function createJobs(options: { dir: string; cipher: Cipher; ai: Ai; browser: Browser; profile: Profile; log: Log }): Jobs {
   const { ai, browser, profile, log } = options;
-  const doc = openDoc<JobsData>(join(options.dir, 'jobs.bin'), options.cipher,
-    { jobs: [], seen: [], lastCheckAt: null, lastCheckFound: 0, linkedInChecks: [], want: null }, error => log.write({ step: 'jobs_unreadable', error }));
+  const doc = openDoc<JobsData>(join(options.dir, 'jobs.bin'), options.cipher, EMPTY, { onUnreadable: unreadable(log, 'jobs'), upgrade });
   let listeners: (() => void)[] = [];
   let state = { checking: false, searching: false, searched: false, lastQuery: '', notices: [] as SiteNotice[], error: '' };
   let signingIn: Partial<Record<AccountSite, { said: boolean }>> = {};
   let signInErrors: Partial<Record<AccountSite, string>> = {};
   let timer: NodeJS.Timeout | null = null;
+  /** Checks in a row that had no connection, and when to try the next one. */
+  let offline = { times: 0, retryAt: 0 };
   const changed = (): void => listeners.forEach(l => l());
   const set = (change: Partial<typeof state>): void => { state = { ...state, ...change }; changed(); };
   const setStatus = (ids: string[], status: Job['status']): void => {
@@ -65,14 +80,18 @@ export function createJobs(options: { dir: string; cipher: Cipher; ai: Ai; brows
   async function gather(want: Want, automatic: boolean, known: (id: string) => boolean): Promise<Listing[]> {
     const { sites, greenhouseBoards, riskAccepted } = profile.settings();
     const notices: SiteNotice[] = [];
+    let tried = 0;
+    let unreachable = 0;
     const attempt = async (site: Site, on: boolean, work: () => Promise<Listing[]>): Promise<Listing[]> => {
       if (!on) return [];
+      tried += 1;
       try {
         const found = await work();
         log.write({ step: 'search', site, note: `${found.length} found${site === 'Greenhouse' ? '' : `, ${found.filter(l => l.description).length} read`}` });
         return found;
       } catch (error) {
         log.write({ step: 'search_failed', site, error });
+        if (isOffline(error)) unreachable += 1;
         if (error instanceof SiteNeedsPerson) notices.push({ site, text: `${site} wants to check that you're a person. Open it, do the check, then press Check now.`, open: site === 'Indeed' ? 'indeed' : 'linkedin' });
         else notices.push({ site, text: `I couldn't search ${site} this time. I'll try again at the next check.`, open: null });
         return [];
@@ -81,11 +100,12 @@ export function createJobs(options: { dir: string; cipher: Cipher; ai: Ai; brows
     /** Counts this search against the site's daily limit, or says why it is left out. */
     const mayAsk = (site: AccountSite, key: 'linkedInChecks' | 'indeedChecks'): boolean => {
       if (!sites[site] || !riskAccepted) return false;
-      const recent = (doc.get()[key] ?? []).filter(t => sameDay(t, Date.now()));
+      const recent = doc.get()[key].filter(t => sameDay(t, Date.now()));
       if (recent.length < CHECKS_PER_DAY) { doc.update(d => ({ ...d, [key]: [...recent, Date.now()] })); return true; }
       notices.push({ site: ACCOUNTS[site].name, text: `I've searched ${ACCOUNTS[site].name} ${CHECKS_PER_DAY} times today, so I'm leaving it until tomorrow.`, open: null });
       return false;
     };
+    const before = doc.get();
     const hours = automatic ? 24 : 168;
     const lists = await Promise.all([
       attempt('Greenhouse', sites.greenhouse, async () => {
@@ -97,6 +117,10 @@ export function createJobs(options: { dir: string; cipher: Cipher; ai: Ai; brows
       attempt('LinkedIn', mayAsk('linkedin', 'linkedInChecks'), () => searchLinkedIn(browser, want, hours, known)),
       attempt('Indeed', mayAsk('indeed', 'indeedChecks'), () => searchIndeed(browser, want, hours, known)),
     ]);
+    if (tried > 0 && unreachable === tried) {
+      doc.update(d => ({ ...d, linkedInChecks: before.linkedInChecks, indeedChecks: before.indeedChecks })); // Those searches never reached the site.
+      throw new NoConnection();
+    }
     set({ notices });
     return lists.flat();
   }
@@ -104,7 +128,7 @@ export function createJobs(options: { dir: string; cipher: Cipher; ai: Ai; brows
   async function run(text: string, origin: 'auto' | 'manual'): Promise<number> {
     const resume = profile.resume();
     if (!resume) throw new Error('Add your resume first, so I can tell which jobs fit.');
-    const want = await wantFor(text, origin === 'auto');
+    const want = await wantFor(text, origin === 'auto').catch((error: unknown) => { throw isOffline(error) ? new NoConnection() : error; });
     const { jobs, seen } = doc.get();
     const found = await gather(want, origin === 'auto', id => origin === 'auto' && seen.includes(id));
     const fitting = found
@@ -122,11 +146,14 @@ export function createJobs(options: { dir: string; cipher: Cipher; ai: Ai; brows
     const scoreOf = (l: Listing): number => ranked.find(r => r.id === l.id)?.score ?? 0;
     const today = jobs.filter(j => j.strong && j.origin === 'auto' && Date.now() - j.foundAt < DAY).length;
     let room = Math.max(0, INBOX_PER_DAY - today);
-    const added = usable.filter(l => scoreOf(l) >= (origin === 'auto' ? KEEP : 0)).sort((a, b) => scoreOf(b) - scoreOf(a)).map(l => {
+    const scored = usable.filter(l => scoreOf(l) >= (origin === 'auto' ? KEEP : 0)).sort((a, b) => scoreOf(b) - scoreOf(a)).map(l => {
       const strong = origin === 'auto' && scoreOf(l) >= STRONG && l.description !== '' && room > 0;
       if (strong) room -= 1;
       return toJob(l, ranked.find(r => r.id === l.id), { origin, strong, status: strong ? 'inbox' : 'found' });
     });
+    // Searching takes a while. What the person decided about a job in the meantime stands.
+    const decided = (id: string): boolean => doc.get().jobs.some(j => j.id === id && j.status !== 'found');
+    const added = scored.filter(j => !decided(j.id));
     doc.update(d => ({
       ...d,
       // A new one-time search replaces the last one's untouched results.
@@ -139,26 +166,29 @@ export function createJobs(options: { dir: string; cipher: Cipher; ai: Ai; brows
   const nextCheckAt = (): number | null => {
     const { checksOn, setupDone } = profile.settings();
     if (!checksOn || !setupDone) return null;
-    return nextCheck(doc.get().lastCheckAt);
+    return offline.times > 0 ? offline.retryAt : nextCheck(doc.get().lastCheckAt);
   };
 
   async function check(): Promise<void> {
     if (state.checking || state.searching) return;
     set({ checking: true, error: '' });
-    let good = 0;
+    let found = 0;
+    let missed = false;
     try {
-      good = await run(profile.settings().want, 'auto');
+      found = await run(profile.settings().want, 'auto');
     } catch (error) {
       log.write({ step: 'check_failed', error });
+      missed = error instanceof NoConnection;
       set({ error: error instanceof Error ? error.message : 'The check failed.' });
     } finally {
-      doc.update(d => ({ ...d, lastCheckAt: Date.now(), lastCheckFound: good }));
+      offline = missed ? { times: offline.times + 1, retryAt: Date.now() + retryIn(offline.times) } : { times: 0, retryAt: 0 };
+      if (!missed) doc.update(d => ({ ...d, lastCheckAt: Date.now(), lastCheckFound: found }));
       set({ checking: false });
     }
   }
 
   const account = (site: AccountSite): AccountView =>
-    ({ state: signingIn[site] ? 'waiting' : doc.get().signedIn?.includes(site) ? 'in' : 'out', error: signInErrors[site] ?? '' });
+    ({ state: signingIn[site] ? 'waiting' : doc.get().signedIn.includes(site) ? 'in' : 'out', error: signInErrors[site] ?? '' });
 
   async function signIn(site: AccountSite): Promise<void> {
     if (signingIn[site]) return browser.openForPerson(ACCOUNTS[site].login); // They closed the page, or lost it.
@@ -172,7 +202,7 @@ export function createJobs(options: { dir: string; cipher: Cipher; ai: Ai; brows
       const result = await waitForSignIn(browser, site, () => mine.said);
       log.write({ step: `sign_in_${site}`, note: result });
       if (result === 'in') {
-        doc.update(d => ({ ...d, signedIn: [...new Set([...(d.signedIn ?? []), site])] }));
+        doc.update(d => ({ ...d, signedIn: [...new Set([...d.signedIn, site])] }));
         // The person pressed Sign in under the sentence that says what the risk is.
         profile.changeSettings({ riskAccepted: true, sites: { ...profile.settings().sites, [site]: true } });
       } else error = result === 'closed' ? `The Chrome window closed before you were signed in to ${name}.` : `I didn't see a sign-in to ${name}. Try again when you're ready.`;
@@ -212,8 +242,7 @@ export function createJobs(options: { dir: string; cipher: Cipher; ai: Ai; brows
       const id = `link:${url}`;
       const known = doc.get().jobs.find(j => j.id === id);
       if (known) return known;
-      const site: Site = /linkedin\.com$/.test(host) ? 'LinkedIn' : /indeed\.com$/.test(host) ? 'Indeed' : /greenhouse\.io$/.test(host) ? 'Greenhouse' : 'Company site';
-      const job = toJob({ id, title: 'Job from your link', company: host.replace(/^www\./, ''), place: '', pay: '', site, url, description: '', postedAt: null }, undefined, { origin: 'link', status: 'found', strong: false });
+      const job = toJob({ id, title: 'Job from your link', company: host.replace(/^www\./, ''), place: '', pay: '', site: siteOf(url), url, description: '', postedAt: null }, undefined, { origin: 'link', status: 'found', strong: false });
       doc.update(d => ({ ...d, jobs: [job, ...d.jobs] }));
       return job;
     },

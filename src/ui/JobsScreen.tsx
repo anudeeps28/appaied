@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { AppView } from '../shared/index.ts';
-import { api, onPhone } from './api.ts';
+import { api, did, onPhone } from './api.ts';
 import { clock, day, hours, plural, when, where } from './format.ts';
 import type { Screen } from './App.tsx';
 
@@ -40,12 +40,12 @@ export function JobsScreen({ view, go }: { view: AppView; go: (s: Screen) => voi
   const search = async (): Promise<void> => {
     if (!q.trim()) return;
     if (!isLink(q)) { setOn([]); await api.search(q.trim()); return; }
-    await api.applyToLink(q.trim());
+    if (!await did('applyToLink', q.trim())) return;
     setQ('');
     setNote('Added to the queue. It comes back to your inbox before it is sent.');
   };
   const apply = async (): Promise<void> => {
-    await api.applyTo(picked);
+    if (!await did('applyTo', picked)) return;
     setNote(`${picked.length} added to the queue. Each one comes back to your inbox before it is sent.`);
     setOn([]);
   };

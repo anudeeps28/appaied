@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { encode } from 'uqr';
 import { ALLOWED, asked, createLine, fingerprint, keysFrom, newCode, newPair, PHONE_SETTINGS, seal, unseal, VERSION, type FromComputer, type Line, type PushTarget, type Reply, type Welcome } from '../link/index.ts';
-import { openDoc, type AppView, type Cipher, type Log, type PhonesView } from '../shared/index.ts';
+import { openDoc, unreadable, type AppView, type Cipher, type Log, type PhonesView } from '../shared/index.ts';
 import { fromPhone, isPublic, type Message } from './check.ts';
 import { newPushKeys, sendPush, type PushKeys } from './push.ts';
 import { forPhone } from './view.ts';
@@ -47,7 +47,7 @@ export function createPhones(options: {
   pushWaits?: number[];
 }): Phones {
   const { url, log } = options;
-  const doc = openDoc<PhoneData>(join(options.dir, 'phones.bin'), options.cipher, { phones: [], pushKeys: null, leaving: [] }, error => log.write({ step: 'phones_unreadable', error }));
+  const doc = openDoc<PhoneData>(join(options.dir, 'phones.bin'), options.cipher, { phones: [], pushKeys: null, leaving: [] }, { onUnreadable: unreadable(log, 'phones') });
   let listeners: (() => void)[] = [];
   let joined: ReadonlyMap<string, Joined> = new Map();
   let connecting: (NonNullable<PhonesView['connecting']> & { taken: boolean; end(): void }) | null = null;

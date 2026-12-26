@@ -6,7 +6,10 @@ on:
 permissions: { contents: read }
 concurrency: { group: publish }
 jobs:
+  tests:
+    uses: ./.github/workflows/test.yml
   cloudflare:
+    needs: tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env: { WRANGLER_SEND_METRICS: 'false' }
@@ -40,6 +43,10 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx wrangler pages deploy site --project-name appaied --branch main
-      - name: Both answer
+      - name: All three answer
         if: steps.ready.outputs.yes
-        run: curl -sSf -o /dev/null https://appaied.pages.dev/ && curl -sSf -o /dev/null https://appaied-phone.pages.dev/
+        run: |
+          curl -sSf -o /dev/null https://appaied.pages.dev/
+          curl -sSf -o /dev/null https://appaied-phone.pages.dev/
+          # The mailbox says "426, use a WebSocket" to a plain visit. Anything else means it is down.
+          test "$(curl -s -o /dev/null -w '%{http_code}' "https://appaied-phone.pages.dev/room/$(printf '0%.0s' {1..64})")" = 426

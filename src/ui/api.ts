@@ -16,6 +16,15 @@ let showProblem: (message: string) => void = () => undefined;
 /** Every failed request ends up here, so none is lost silently. */
 export const onProblem = (show: (message: string) => void): void => { showProblem = show; };
 
+type Call = Exclude<keyof Api, 'onView' | 'onPicture' | 'onInbox'>;
+
+/** Calls the app and says whether it worked, for screens that would otherwise say "done" too early. Failures are shown. */
+export async function did<K extends Call>(name: K, ...args: Parameters<Api[K]>): Promise<boolean> {
+  const reply = await bridge().call(name, args);
+  if (!reply.ok) showProblem(reply.error);
+  return reply.ok;
+}
+
 /** Calls the app. Failures are shown to the person and answered with `undefined`. */
 export const api = new Proxy({} as Api, {
   get: (_t, name: string) => {

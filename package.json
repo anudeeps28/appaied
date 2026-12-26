@@ -16,7 +16,7 @@
     "build:store": "vite build -c vite.phone.config.ts --mode store && cap sync",
     "typecheck": "tsc --noEmit && tsc -p relay",
     "test": "npm run typecheck && npm run modules && vitest run",
-    "modules": "depcruise src --config .dependency-cruiser.cjs",
+    "modules": "depcruise src relay/worker.ts --config .dependency-cruiser.cjs",
     "dist:mac": "electron-vite build && electron-builder --mac",
     "dist:win": "electron-vite build && electron-builder --win --x64"
   },

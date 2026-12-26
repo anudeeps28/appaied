@@ -56,8 +56,7 @@ export const job = (url: string): Job => ({
   description: 'Reports', summary: '', why: '', fits: [], gaps: [], strong: false, origin: 'manual', status: 'approved',
 });
 
-export function setUp(browser: Browser, work?: string, cipher: Cipher = plain): { apps: Applications; profile: Profile; dir: string } {
-  const dir = tempDir();
+export function setUp(browser: Browser, work?: string, cipher: Cipher = plain, dir = tempDir()): { apps: Applications; profile: Profile; dir: string } {
   const profile = fakeProfile(dir, work);
   const apps = createApplications({
     dir, cipher, ai: fakeAi, browser, profile, log: quiet, gapMs: 0,

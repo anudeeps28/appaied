@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import type { Ai } from '../ai/index.ts';
 import type { Browser, FormSession } from '../browser/index.ts';
-import { resumeText, type Profile } from '../profile/index.ts';
-import { openDoc, Problem, type Answer, type Application, type Cipher, type Job, type LiveView, type Log } from '../shared/index.ts';
+import { mayAutomate, resumeText, type Profile } from '../profile/index.ts';
+import { openDoc, Problem, unreadable, type Answer, type Application, type Cipher, type Job, type LiveView, type Log } from '../shared/index.ts';
 import { answeredByPerson, decide } from './policy.ts';
+import { newApplication, unsure as unsureSince, upgrade } from './saved.ts';
 import { Dropped, FormChanged, JobClosed, NeedsPerson, requireForm, requireReviewed, walkForm, type WalkHost } from './walk.ts';
 import { proposeAnswers, writeLetter } from './writer.ts';
 
@@ -59,7 +60,11 @@ const dayOf = (t: number): string => new Date(t).toDateString();
 
 export function createApplications(options: ApplicationsOptions): Applications {
   const { ai, browser, profile, log } = options;
-  const doc = openDoc<{ applications: Application[] }>(join(options.dir, 'applications.bin'), options.cipher, { applications: [] }, error => log.write({ step: 'applications_unreadable', error }));
+  let wentBack = false;
+  const doc = openDoc<{ applications: Application[] }>(join(options.dir, 'applications.bin'), options.cipher, { applications: [] }, {
+    onUnreadable(error, restored) { wentBack = restored; unreadable(log, 'applications')(error, restored); }, upgrade,
+  });
+  if (wentBack) doc.update(d => ({ applications: d.applications.map(unsureSince) }));
   let listeners: (() => void)[] = [];
   let live: LiveView = { applicationId: null, url: '', mode: 'idle', opened: false, resumeAdded: false, startedToday: 0, nextStartAt: null };
   let paused = false;
@@ -188,7 +193,7 @@ export function createApplications(options: ApplicationsOptions): Applications {
     let session: FormSession | null = null;
     let keep = false;
     try {
-      if (/(^|\.)(linkedin|indeed)\.com$/.test(new URL(app.job.url).hostname) && !profile.settings().riskAccepted) {
+      if (!mayAutomate(app.job.url, profile.settings())) {
         throw new NeedsPerson('stuck', "LinkedIn and Indeed don't allow automated tools. Do this one yourself, or accept the risk in setup.");
       }
       session = await browser.openForm(app.job.url);
@@ -318,10 +323,7 @@ export function createApplications(options: ApplicationsOptions): Applications {
     add(jobs) {
       const known = new Set(list().filter(a => a.state !== 'skipped').map(a => a.job.id));
       const now = Date.now();
-      const fresh = jobs.filter(j => !known.has(j.id)).map((job, i): Application => ({
-        id: randomUUID(), job, state: 'approved', answers: [], resumeName: '', progress: { filled: 0, total: 0 }, queuedAt: now + i, updatedAt: now,
-        startedAt: null, sentAt: null, nextStep: '', error: '', humanReason: null, duringSubmit: false, pressed: false, resumeAt: 0, maybeSent: false, formChanged: false, resumed: false,
-      }));
+      const fresh = jobs.filter(j => !known.has(j.id)).map((job, i) => ({ ...newApplication(randomUUID(), job, now), queuedAt: now + i }));
       if (fresh.length) doc.update(d => ({ applications: [...d.applications, ...fresh] }));
       kick();
     },

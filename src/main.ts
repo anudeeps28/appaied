@@ -12,7 +12,7 @@ import { createJobs } from './jobs/index.ts';
 import { createNews } from './news.ts';
 import { createPhones } from './phone/index.ts';
 import { createProfile } from './profile/index.ts';
-import { createLog, type AppView, type Cipher, type Log } from './shared/index.ts';
+import { createLog, isUnreadable, type AppView, type Cipher, type Log } from './shared/index.ts';
 import { createReports } from './reports.ts';
 import { createUpdates } from './updates.ts';
 
@@ -88,7 +88,8 @@ function start(): void {
   // Nothing is sent before the settings are open, because until then nobody has said yes.
   let mayReport = (): boolean => false;
   const reports = createReports({ version: app.getVersion(), system: `${process.platform} ${process.getSystemVersion()}`, allowed: () => mayReport() });
-  const log = createLog(join(dir, 'logs', 'appaied.log'), entry => reports.note(entry));
+  let lost = false;
+  const log = createLog(join(dir, 'logs', 'appaied.log'), entry => { reports.note(entry); lost ||= isUnreadable(entry.step); });
   if (!safeStorage.isEncryptionAvailable()) {
     dialog.showErrorBox('AppAIed cannot start', "This computer's secure storage is not available, so your answers can't be kept safely.");
     app.quit();
@@ -199,6 +200,7 @@ function start(): void {
 
   window = createWindow(log);
   openWindow = () => { if (window) { window.show(); window.focus(); } else window = createWindow(log); };
+  if (lost) void dialog.showMessageBox({ type: 'warning', message: "Some of what AppAIed saved couldn't be opened", detail: 'I went back to an earlier copy where I had one. Please check your settings, your answers and your applications. The files I could not open are kept.' });
   tell(); // What is already waiting is no news.
   void ai.check();
   jobs.start();
