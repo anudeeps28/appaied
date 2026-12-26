@@ -27,5 +27,5 @@ appId: io.github.anudeeps28.appaied
     when: { platform: Android }
     commands:
       - back
-      - extendedWaitUntil: { visible: "Reporting Analyst", timeout: 10000 }
+      - extendedWaitUntil: { visible: "3 things need you", timeout: 10000 }
       - takeScreenshot: 6-back
