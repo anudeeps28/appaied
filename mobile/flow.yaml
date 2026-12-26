@@ -20,4 +20,12 @@ appId: io.github.anudeeps28.appaied
 - tapOn: "I've read this and agree"
 - tapOn: "Submit application"
 - extendedWaitUntil: { visible: "Application submitted", timeout: 15000 }
+- extendedWaitUntil: { visible: "Next in inbox", timeout: 15000 }
+- waitForAnimationToEnd
 - takeScreenshot: 5-sent
+- runFlow: # The back button goes back one screen and doesn't close the app.
+    when: { platform: Android }
+    commands:
+      - back
+      - extendedWaitUntil: { visible: "Reporting Analyst", timeout: 10000 }
+      - takeScreenshot: 6-back

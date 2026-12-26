@@ -8,6 +8,6 @@ const config: CapacitorConfig = {
   backgroundColor: '#0F2E2A',
   android: { path: 'mobile/android' },
   ios: { path: 'mobile/ios', contentInset: 'never' },
-  plugins: { PushNotifications: { presentationOptions: ['banner', 'list', 'sound'] } },
+  plugins: { SystemBars: { style: 'DARK' /* Light clock and icons, over the green. */ }, PushNotifications: { presentationOptions: ['banner', 'list', 'sound'] } },
 };
 export default config;
