@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { AppView } from '../shared/index.ts';
-import { api } from './api.ts';
+import { api, did, onPhone } from './api.ts';
 import { clock, day, hours, plural, when, where } from './format.ts';
-import type { Screen } from './main.tsx';
+import type { Screen } from './App.tsx';
 
 const isLink = (text: string): boolean => /^https?:\/\/\S+$/i.test(text.trim());
 
@@ -40,12 +40,12 @@ export function JobsScreen({ view, go }: { view: AppView; go: (s: Screen) => voi
   const search = async (): Promise<void> => {
     if (!q.trim()) return;
     if (!isLink(q)) { setOn([]); await api.search(q.trim()); return; }
-    await api.applyToLink(q.trim());
+    if (!await did('applyToLink', q.trim())) return;
     setQ('');
     setNote('Added to the queue. It comes back to your inbox before it is sent.');
   };
   const apply = async (): Promise<void> => {
-    await api.applyTo(picked);
+    if (!await did('applyTo', picked)) return;
     setNote(`${picked.length} added to the queue. Each one comes back to your inbox before it is sent.`);
     setOn([]);
   };
@@ -62,7 +62,7 @@ export function JobsScreen({ view, go }: { view: AppView; go: (s: Screen) => voi
         </form>
       )}
       {jobs.error && <p className="notice" role="alert" style={{ marginBottom: 14 }}>{jobs.error}</p>}
-      {jobs.notices.map(n => <div key={n.site} className="notice" style={{ marginBottom: 14 }}><span>{n.text}</span>{n.open && <button className="plain" onClick={() => void api.openSite(n.open!)}>Open {n.site}</button>}</div>)}
+      {jobs.notices.map(n => <div key={n.site} className="notice" style={{ marginBottom: 14 }}><span>{n.text}</span>{n.open && !onPhone() && <button className="plain" onClick={() => void api.openSite(n.open!)}>Open {n.site}</button>}</div>)}
       {!auto && !jobs.searched && list.length === 0 && <p className="muted" style={{ maxWidth: '60ch' }} role="status">{jobs.searching ? 'Looking on your sites and reading each job. This takes a few minutes.' : note || 'Type a role, place or company, then search. I list what I find here. You can also paste a link to a job, and I fill in its form.'}</p>}
       {(auto || jobs.searched || list.length > 0) && <>
         <div className="row spread" style={{ marginBottom: 10 }}><div role="status"><h2>{auto ? `${plural(list.length, 'job')} found for you` : plural(list.length, 'result')}</h2></div>

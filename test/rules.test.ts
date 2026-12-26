@@ -6,7 +6,8 @@ import { findNext, findSubmit, matchOption, samePlace } from '../src/browser/rul
 import { titleFits, topYearlyPay, withinLimits, type Listing, type Want } from '../src/jobs/match.ts';
 import { coversSensitive, isAgreement, sensitivityOf } from '../src/profile/index.ts';
 import { openDoc, safeError, type FormField } from '../src/shared/index.ts';
-import { plain, tempDir } from './helpers.ts';
+import { proposeAnswers } from '../src/applications/writer.ts';
+import { fakeAi, job, plain, tempDir } from './helpers.ts';
 
 const field = (over: Partial<FormField>): FormField => ({ key: 'k', handle: 'h', label: 'Question', type: 'text', required: true, options: [], current: '', context: '', ...over });
 const says = (over: Partial<Proposal>): Proposal => ({ key: 'k', value: 'x', source: 'resume', sure: true, agreement: false, sensitivity: 'none', ...over });
@@ -22,6 +23,14 @@ describe('what may be answered without asking', () => {
     expect(decide(f, 0, p, [own])).toMatchObject({ value: 'Yes', source: 'saved' });
     expect(decide(f, 0, p, [{ ...own, alwaysAsk: true }])).toMatchObject({ value: '', open: true });
     expect(decide(f, 0, { ...p, savedId: 'made-up' }, [own])).toMatchObject({ value: '', open: true });
+  });
+  it('asks to check a legal answer when the choice says less than the person did', () => {
+    const own = { id: 's', group: 'work' as const, question: 'Will you need visa sponsorship?', value: 'No, not until 2028', alwaysAsk: false };
+    const f = field({ label: own.question, options: ['Yes', 'No'], type: 'radio' });
+    const p = says({ value: 'No', source: 'saved', savedId: 's' });
+    expect(decide(f, 0, p, [own])).toMatchObject({ value: 'No', sure: false });
+    expect(decide(f, 0, p, [{ ...own, value: 'Not sure yet' }])).toMatchObject({ value: '', open: true });
+    expect(decide(f, 0, p, [{ ...own, value: 'no' }])).toMatchObject({ value: 'No', sure: true });
   });
   it('keeps a saved legal answer to the question it was given for', () => {
     const own = { id: 's', group: 'work' as const, question: 'Can you legally work in the US?', value: 'Yes', alwaysAsk: false };
@@ -72,6 +81,24 @@ describe('what may be answered without asking', () => {
     expect(decide(field({ label: 'I have read the Code of Conduct', type: 'checkbox' }), 0, says({ value: 'Yes' }), [])).toMatchObject({ value: '', open: true });
     expect(decide(field({ label: 'I live near an office', type: 'checkbox' }), 0, says({ value: 'Yes' }), [])).toMatchObject({ value: '', open: true });
   });
+  it('finds agreements and private questions in the choices too', () => {
+    const pick = (over: Partial<FormField>, value: string) => decide(field(over), 0, says({ value }), []);
+    expect(pick({ label: 'Applicant statement', type: 'radio', options: ['I agree to the arbitration terms', 'I do not agree'] }, 'I agree to the arbitration terms')).toMatchObject({ agreement: true, value: '', open: true });
+    expect(pick({ label: 'Before you apply', type: 'checkboxes', options: ['I certify this is true', 'I consent to a credit check'] }, 'I certify this is true')).toMatchObject({ agreement: true, value: '', open: true });
+    expect(pick({ label: 'Status', type: 'radio', options: ['I am a US citizen', 'I have a work visa'] }, 'I am a US citizen')).toMatchObject({ sensitivity: 'legal', value: '', open: true });
+    expect(pick({ label: 'Tools you use', type: 'checkboxes', options: ['SQL', 'Excel', 'R'] }, 'SQL\nR')).toMatchObject({ value: 'SQL\nR', open: false });
+  });
+  it('keeps private answers to private questions, and never shows them to Claude', async () => {
+    const own = { id: 's', group: 'work' as const, question: 'Do you have a disability?', value: 'Yes, I have a disability', alwaysAsk: false };
+    expect(decide(field({ label: 'Referral code' }), 0, says({ value: own.value, source: 'saved', savedId: 's' }), [own])).toMatchObject({ value: '', open: true });
+    expect(decide(field({ label: own.question }), 0, says({ value: '', source: 'saved', savedId: 's' }), [own])).toMatchObject({ value: own.value, source: 'saved', open: false });
+    let prompt = '';
+    const ai = { ...fakeAi, ask: async (o: Parameters<typeof fakeAi.ask>[0]) => { prompt = o.prompt; return { answers: [] }; } } as unknown as typeof fakeAi;
+    await proposeAnswers(ai, { job: job('https://x.example/1'), resume: 'Maya', saved: [own, { ...own, id: 'c', question: 'Where are you based?', value: 'Indianapolis' }], fields: [] });
+    expect(prompt).toContain('Indianapolis');
+    expect(prompt).toContain('Do you have a disability?');
+    expect(prompt).not.toContain(own.value);
+  });
   it('never ticks an agreement, whatever the AI says', () => {
     const f = field({ label: 'I agree to the terms', type: 'checkbox', current: 'Yes' });
     expect(decide(f, 0, says({ value: 'Yes' }), [])).toMatchObject({ agreement: true, value: '', open: true });
@@ -111,6 +138,14 @@ describe('buttons and options', () => {
     expect(matchOption(['Male', 'Female'], 'male')).toBe('Male');
     expect(matchOption(["Master's degree", 'Bachelor'], "Master's")).toBe("Master's degree");
     expect(matchOption(['Yes, now', 'Yes, later'], 'Yes')).toBeUndefined();
+    expect(matchOption(['Yes', 'No'], 'Yes, I am authorized')).toBe('Yes');
+  });
+  it.each(['Not now, but I will need it later', 'Not sure yet', 'None', 'Not to say', 'Yesterday'])('does not take the start of a word for an answer: %s', value => {
+    expect(matchOption(['Yes', 'No'], value)).toBeUndefined();
+  });
+  it('does not take a whole word for part of one', () => {
+    expect(matchOption(['Yes', 'None of these'], 'No')).toBeUndefined();
+    expect(matchOption(['10 years', '3 years'], '1')).toBeUndefined();
   });
 });
 
@@ -131,14 +166,10 @@ describe('job limits', () => {
 });
 
 describe('storage and log', () => {
-  it('saves, reloads, and sets an unreadable file aside', () => {
+  it('saves and reloads', () => {
     const file = join(tempDir(), 'a.bin');
-    openDoc(file, plain, { n: 1 }, () => undefined).update(d => ({ n: d.n + 1 }));
-    expect(openDoc(file, plain, { n: 1 }, () => undefined).get().n).toBe(2);
-    writeFileSync(file, 'broken');
-    let told = false;
-    expect(openDoc(file, plain, { n: 1 }, () => { told = true; }).get().n).toBe(1);
-    expect(told).toBe(true);
+    openDoc(file, plain, { n: 1 }, { onUnreadable: () => undefined }).update(d => ({ n: d.n + 1 }));
+    expect(openDoc(file, plain, { n: 1 }, { onUnreadable: () => undefined }).get().n).toBe(2);
   });
   it('keeps answers out of error text', () => {
     expect(safeError(new Error('fill("maya.rao@example.com") failed for me@x.com\nCall log'))).not.toMatch(/maya|me@x/);

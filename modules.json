@@ -1,0 +1,12 @@
+{
+  "shared": [],
+  "ai": [],
+  "browser": [],
+  "profile": ["ai"],
+  "jobs": ["ai", "browser", "profile"],
+  "applications": ["ai", "browser", "profile"],
+  "ui": [],
+  "link": [],
+  "phone": ["link"],
+  "web": ["link", "ui"]
+}
