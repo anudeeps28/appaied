@@ -26,12 +26,18 @@ class P { static int Main() {
   return exe;
 }
 
+/** A Chrome whose app was stopped the hard way goes on by itself, and a few of those make a small computer slow. */
+function stopChrome(profileDir: string): void {
+  if (process.platform === 'win32') return; // There Chrome ends with its last window.
+  try { execFileSync('pkill', ['-KILL', '-f', `user-data-dir=${profileDir} `]); } catch { /* None was running. */ }
+}
+
 /** The real app with a folder of its own, a practice resume and a stand-in for Claude. */
-export async function startApp(env: Record<string, string> = {}): Promise<{ app: ElectronApplication; page: Page; stop(): void }> {
+export async function startApp(env: Record<string, string> = {}): Promise<{ app: ElectronApplication; page: Page; dir: string; stop(): void }> {
   const dir = tempDir();
   const resume = join(dir, 'Maya-Rao-resume.pdf');
   await makeResume(resume);
   const app = await _electron.launch({ args: ['.'], env: { ...process.env as Record<string, string>, APPAIED_DATA_DIR: join(dir, 'data'), APPAIED_CLAUDE_PATH: standIn(dir), APPAIED_RESUME: resume, APPAIED_FAKE_SIGNED_IN: join(dir, 'signed-in'), ...env } });
   const child = app.process(); // Asked for now: once the app has quit, it can't be.
-  return { app, page: await app.firstWindow(), stop: () => { child.kill('SIGKILL'); } };
+  return { app, page: await app.firstWindow(), dir, stop: () => { child.kill('SIGKILL'); stopChrome(join(dir, 'data', 'chrome')); } };
 }

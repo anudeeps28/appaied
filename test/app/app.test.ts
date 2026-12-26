@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { ElectronApplication, Page } from 'playwright-core';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
@@ -10,17 +10,19 @@ let site: Practice;
 let app: ElectronApplication;
 let stop: (() => void) | undefined;
 let page: Page;
+let dir: string;
 
 const shot = (name: string) => page.screenshot({ path: join(shots, `${name}.png`) });
 const button = (name: string | RegExp) => page.getByRole('button', { name });
 
 beforeAll(async () => {
   mkdirSync(shots, { recursive: true });
-  [site, { app, page, stop }] = await Promise.all([startPractice(), startApp()]);
+  [site, { app, page, dir, stop }] = await Promise.all([startPractice(), startApp()]);
   page.setDefaultTimeout(15_000);
 });
 afterEach(async ctx => {
   if (ctx.task.result?.state !== 'fail') return;
+  if (page.isClosed()) { console.log(readFileSync(join(dir, 'data', 'logs', 'appaied.log'), 'utf8').split('\n').slice(-15).join('\n')); return; }
   await shot('failed');
   console.log(await page.evaluate(() => document.body.innerText), await page.evaluate(() => (window as unknown as { appaiedBridge: { call(n: string, a: unknown[]): Promise<{ data: string }> } }).appaiedBridge.call('report', []).then(r => r.data)));
 });
@@ -110,4 +112,5 @@ it('quits the first time it is asked', async () => {
   const gone = new Promise<string>(r => { app.process().once('exit', () => r('gone')); });
   app.process().kill('SIGTERM');
   expect(await Promise.race([gone, new Promise(r => setTimeout(() => r('still there'), 8000))])).toBe('gone');
+  if (readFileSync(join(dir, 'data', 'logs', 'appaied.log'), 'utf8').includes('took too long')) console.warn('Quitting needed its time limit.');
 });

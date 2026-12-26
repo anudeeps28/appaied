@@ -13,6 +13,8 @@ appId: io.github.anudeeps28.appaied
 - tapOn: "In two weeks"
 - takeScreenshot: 3-question
 - tapOn: "Send answer"
+- extendedWaitUntil: { visible: "Submit application", timeout: 15000 } # The same form, now finished.
+- tapOn: "Inbox"
 - extendedWaitUntil: { visible: ".*Business Analyst.*", timeout: 15000 }
 - tapOn: ".*Business Analyst.*"
 - scrollUntilVisible: { element: "I've read this and agree", direction: DOWN, centerElement: true } # Otherwise it can sit behind the buttons.

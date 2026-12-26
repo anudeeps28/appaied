@@ -32,6 +32,8 @@ const PHONE_URL = 'https://appaied-phone.pages.dev';
 const phoneUrl = testDir ? process.env.APPAIED_PHONE_URL ?? '' : PHONE_URL;
 
 const SHOW_ANYWAY_MS = 3000;
+/** Closing Chrome gets 3 seconds. After this long something hangs, and everything is saved, so the app just stops. */
+const QUIT_ANYWAY_MS = 5000;
 
 let window: BrowserWindow | null = null;
 let openWindow = (): void => undefined; // Set once the app has started.
@@ -220,8 +222,10 @@ function start(): void {
     applications.stop();
     phones.stop();
     awake.stop();
+    log.write({ step: 'quit' });
+    setTimeout(() => { log.write({ step: 'quit', note: 'took too long' }); process.kill(process.pid, 'SIGKILL'); }, QUIT_ANYWAY_MS);
     // Everything is already saved by now, so leave at once.
-    void browser.close().finally(() => app.exit(0));
+    void browser.close().catch(error => log.write({ step: 'quit', error })).finally(() => app.exit(0));
   });
 }
 
