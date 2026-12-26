@@ -1,8 +1,10 @@
 import type { Api, AppView, Settings } from '../shared/index.ts';
 
 export type Reply = { ok: true; data?: unknown } | { ok: false; error: string };
-/** Where a phone's own notification service takes messages for it. */
-export interface PushTarget { endpoint: string; keys: { p256dh: string; auth: string } }
+/** Where a phone's own notification service takes messages for it: a browser's address, or a store app's. */
+export interface WebTarget { endpoint: string; keys: { p256dh: string; auth: string } }
+export interface AppTarget { service: 'apple' | 'google'; token: string }
+export type PushTarget = WebTarget | AppTarget;
 
 export interface Welcome { code: string; pushKey: string }
 

@@ -3,6 +3,7 @@ import type { AppView } from '../shared/index.ts';
 import type { Bridge } from '../ui/index.ts';
 import { ahead } from './ahead.ts';
 import { keepView, lastView, nextNumber, type Known } from './store.ts';
+import { mailbox } from './store-app.ts';
 
 export type Status = 'connecting' | 'here' | 'away' | 'gone';
 export interface Remote {
@@ -53,7 +54,7 @@ export async function createRemote(phone: Known): Promise<Remote> {
 
   let taking = Promise.resolve();
   const line: Line = createLine({
-    url: location.origin, keys, side: 'phone', onFull: () => { waiting = Math.max(0, waiting - 1); tell(); },
+    url: mailbox(), keys, side: 'phone', onFull: () => { waiting = Math.max(0, waiting - 1); tell(); },
     onChange: () => { if (line.state() === 'open' && line.otherThere()) void say({ kind: 'hello' }); tell(); },
     onData: data => { taking = taking.then(async () => take(await unseal(keys, 'computer', data) as FromComputer)).catch(() => undefined); }, // Not from our computer, so not for us.
   });
@@ -160,7 +161,7 @@ export async function joinWith(code: string, name: string): Promise<Known> {
     let sent = false;
     let reading: Promise<unknown> = Promise.resolve();
     const line = createLine({
-      url: location.origin, keys, side: 'phone',
+      url: mailbox(), keys, side: 'phone',
       onChange: () => {
         if (line.state() === 'gone') void reading.then(() => end(() => reject(new Error('That code was used or has run out. Get a new one in AppAIed on your computer.')))); // The answer may have come just before.
         else if (line.otherThere() && !sent) { sent = true; void seal(keys, 'phone', { n: nextNumber(), kind: 'join', name, key: pair.publicKey }).then(data => line.send(data)); }

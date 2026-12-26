@@ -1,0 +1,23 @@
+# Opens the app like a new person would and uses the example mode. Run with Maestro.
+appId: io.github.anudeeps28.appaied
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil: { visible: "Scan the code", timeout: 60000 }
+- takeScreenshot: 1-welcome
+- tapOn: "Look around with example jobs"
+- extendedWaitUntil: { visible: "4 things need you", timeout: 15000 }
+- takeScreenshot: 2-inbox
+- tapOn: ".*Operations Analyst.*"
+- assertVisible: "When can you start.*"
+- tapOn: "In two weeks"
+- takeScreenshot: 3-question
+- tapOn: "Send answer"
+- extendedWaitUntil: { visible: ".*Business Analyst.*", timeout: 15000 }
+- tapOn: ".*Business Analyst.*"
+- scrollUntilVisible: { element: "I've read this and agree", direction: DOWN }
+- takeScreenshot: 4-review
+- tapOn: "I've read this and agree"
+- tapOn: "Submit application"
+- extendedWaitUntil: { visible: "Application submitted", timeout: 15000 }
+- takeScreenshot: 5-sent

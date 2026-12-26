@@ -13,6 +13,7 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build && npm run build:phone",
     "build:phone": "vite build -c vite.phone.config.ts",
+    "build:store": "vite build -c vite.phone.config.ts --mode store && cap sync",
     "typecheck": "tsc --noEmit",
     "test": "npm run typecheck && npm run modules && vitest run",
     "modules": "depcruise src --config .dependency-cruiser.cjs",
@@ -29,6 +30,12 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/app": "^9.0.3",
+    "@capacitor/cli": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/ios": "^9.2.1",
+    "@capacitor/push-notifications": "^9.0.3",
     "@fontsource/schibsted-grotesk": "^5.3.1",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",

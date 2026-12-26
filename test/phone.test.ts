@@ -134,6 +134,18 @@ it('sends notifications only to real services, and stops when the phone says no'
   expect(phones.view().phones[0]?.notifies).toBe(false);
 });
 
+it('asks the mailbox to tell a store app, and never says what about', async () => {
+  const h = home();
+  const phones = h.make();
+  const { phone } = await pair(phones);
+  await phone.say({ kind: 'push', target: { service: 'apple', token: 'not a token' } });
+  await phone.say({ kind: 'push', target: { service: 'apple', token: 'ab'.repeat(32) } });
+  await expect.poll(() => phones.view().phones[0]?.notifies, { timeout: 5000 }).toBe(true);
+  await phones.notify({ title: 'A new job', body: 'x' }); // This mailbox has no keys, so it says it failed.
+  expect(h.pushed).toEqual([]);
+  expect(phones.view().phones[0]?.notifies).toBe(true);
+});
+
 it('locks a disconnected phone out at once, and the old code opens nothing', async () => {
   const h = home();
   const phones = h.make();

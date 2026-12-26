@@ -15,4 +15,6 @@ npx wrangler deploy --config relay/wrangler.jsonc --env=""
 npx wrangler pages deploy --cwd relay/page --branch main
 ```
 
+Store apps can only be notified by their owner, so the mailbox does that (`notify.ts`), always with the same words. It needs these secrets, set with `npx wrangler secret put <name> --config relay/wrangler.jsonc --env=""`: `APPLE_TEAM`, `APPLE_KEY_ID`, `APPLE_KEY` (the .p8 file) and `GOOGLE_ACCOUNT` (the service account file). Without them it says `failed` and nothing else changes.
+
 The `publish` workflow does this, and the website, on every change to main once the repo has the secrets `CLOUDFLARE_API_TOKEN` (Workers Scripts and Cloudflare Pages, edit) and `CLOUDFLARE_ACCOUNT_ID`. Without them it does nothing.

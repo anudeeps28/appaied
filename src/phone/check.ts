@@ -13,10 +13,14 @@ const message = z.discriminatedUnion('kind', [
   z.object({ n, kind: z.literal('call'), name: z.string().max(40), args: z.array(z.unknown()).max(5), seen: z.string().max(100).optional() }),
   z.object({
     n, kind: z.literal('push'),
-    target: z.object({
-      endpoint: z.url({ protocol: /^https$/ }).max(2000).refine(u => PUSH_HOSTS.test(new URL(u).host), 'Not a notification service.'),
-      keys: z.object({ p256dh: key, auth: key }),
-    }),
+    target: z.union([
+      z.object({
+        endpoint: z.url({ protocol: /^https$/ }).max(2000).refine(u => PUSH_HOSTS.test(new URL(u).host), 'Not a notification service.'),
+        keys: z.object({ p256dh: key, auth: key }),
+      }),
+      z.object({ service: z.literal('apple'), token: z.string().regex(/^[0-9a-fA-F]{20,400}$/) }),
+      z.object({ service: z.literal('google'), token: z.string().regex(/^[\w:-]{20,400}$/) }),
+    ]),
   }),
 ]);
 

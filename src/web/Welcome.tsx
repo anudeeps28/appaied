@@ -22,7 +22,7 @@ function AddFirst({ skip }: { skip: () => void }) {
   );
 }
 
-export function Welcome({ lost, connected }: { lost: boolean; connected: (phone: Known) => void }) {
+export function Welcome({ lost, look, connected }: { lost: boolean; /** Opens the screens with example jobs. */ look: () => void; connected: (phone: Known) => void }) {
   const [code, setCode] = useState(codeInLink);
   const [here, setHere] = useState(!isApple || isInstalled());
   const [scanning, setScanning] = useState(false);
@@ -47,6 +47,7 @@ export function Welcome({ lost, connected }: { lost: boolean; connected: (phone:
                 {problem && <p className="notice" role="alert">{problem}</p>}
                 <ol className="ways"><li>Open AppAIed on your computer.</li><li>Choose <b>My phone</b>, then <b>Connect your phone</b>.</li><li>Scan the code you see there.</li></ol>
                 <button className="bright" onClick={() => setScanning(true)}>Scan the code</button>
+                <button className="ghost" onClick={look}>Look around with example jobs</button>
               </>}
       </div>
     </main>

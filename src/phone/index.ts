@@ -173,6 +173,11 @@ export function createPhones(options: {
     tell();
   }
 
+  /** A browser gets the news itself, locked for it. A store app gets one fixed sentence through the mailbox. */
+  async function tellPhone(id: string, target: PushTarget, news: { title: string; body: string }, keys: PushKeys): Promise<string> {
+    return 'token' in target ? await joined.get(id)?.line.notify(target) ?? 'failed' : (options.push ?? sendPush)(target, news, keys);
+  }
+
   const showAll = (): void => { timer = null; sentAt = Date.now(); for (const [id, me] of joined) void show(id, me); };
 
   return {
@@ -222,7 +227,7 @@ export function createPhones(options: {
           if (wait) await new Promise(r => setTimeout(r, wait));
           const now = phoneOf(id)?.target; // The phone may have made a new address by now.
           if (stopped || !now) return;
-          const result = await (options.push ?? sendPush)(now, news, keys).catch(error => { log.write({ step: 'phone_push', error }); return 'failed' as const; });
+          const result = await tellPhone(id, now, news, keys).catch(error => { log.write({ step: 'phone_push', error }); return 'failed' as const; });
           log.write({ step: 'phone_push', note: result });
           if (!result.startsWith('gone')) return;
         }

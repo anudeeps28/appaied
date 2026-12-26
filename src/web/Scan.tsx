@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { isCode } from '../link/index.ts';
+import { mailbox } from './store-app.ts';
 
 const EVERY_MS = 180;
 
@@ -27,7 +28,7 @@ export function Scan({ found, cancel }: { found: (code: string) => void; cancel:
         pen.drawImage(v, 0, 0);
         const text = read(pen.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height)?.data ?? '';
         const code = text.split('#')[1] ?? '';
-        if (text.startsWith(`${location.origin}/`) && isCode(code)) { clearInterval(timer); found(code); }
+        if (text.startsWith(`${mailbox()}/`) && isCode(code)) { clearInterval(timer); found(code); }
       }, EVERY_MS);
     };
     start().catch(() => { if (!over) setProblem('I can’t use the camera. Allow it for AppAIed in your phone’s settings, then try again.'); });

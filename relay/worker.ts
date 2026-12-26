@@ -3,8 +3,9 @@
  * A room is one phone and one computer. Taps wait here while the computer is away. Nothing else is kept.
  */
 import { DurableObject } from 'cloudflare:workers';
+import { notify, readAsk, type NotifyKeys } from './notify.ts';
 
-interface Env { ROOMS: DurableObjectNamespace<Room>; ASSETS?: Fetcher; TRIES?: Limit; NEW_ROOMS?: Limit }
+interface Env extends NotifyKeys { ROOMS: DurableObjectNamespace<Room>; ASSETS?: Fetcher; TRIES?: Limit; NEW_ROOMS?: Limit }
 interface Limit { limit(o: { key: string }): Promise<{ success: boolean }> }
 type Side = 'computer' | 'phone';
 
@@ -12,6 +13,7 @@ const MOST_BYTES = 4 * 1024 * 1024;
 const MOST_WAITING = 100;
 const MOST_WAITING_BYTES = 256 * 1024;
 const MOST_A_MINUTE = 300;
+const MOST_NEWS_AN_HOUR = 20;
 const WAIT_MS = 24 * 60 * 60 * 1000;
 const UNUSED_MS = 60 * 24 * 60 * 60 * 1000;
 const GONE = 4404;
@@ -43,6 +45,7 @@ export default {
 export class Room extends DurableObject<Env> {
   minute = 0;
   count = 0;
+  news: number[] = [];
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -116,7 +119,15 @@ export class Room extends DurableObject<Env> {
     const side = this.ctx.getTags(ws)[0];
     if (this.tooMany()) { ws.close(1008, 'too many'); return; }
     if (typeof message === 'string') {
-      if (message === 'forget' && side === 'computer') await this.forget();
+      if (side !== 'computer') return;
+      if (message === 'forget') { await this.forget(); return; }
+      const ask = readAsk(message);
+      if (!ask) return;
+      this.news = this.news.filter(at => at > Date.now() - 60 * 60 * 1000);
+      if (this.news.length >= MOST_NEWS_AN_HOUR) { ws.send('notified failed'); return; }
+      this.news = [...this.news, Date.now()];
+      const told = await notify(ask, this.env);
+      if (ws.readyState === WebSocket.OPEN) ws.send(`notified ${told}`);
       return;
     }
     if (message.byteLength > MOST_BYTES) { ws.close(1009, 'too big'); return; }

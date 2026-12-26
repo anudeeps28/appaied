@@ -1,4 +1,5 @@
 import { digest, type Bytes, type Keys, type Side } from './locked.ts';
+import type { AppTarget } from './messages.ts';
 
 /** `gone`: the mailbox no longer knows this pair, because the phone was disconnected. */
 export type LineState = 'connecting' | 'open' | 'gone';
@@ -6,6 +7,8 @@ export interface Line {
   send(data: Bytes): boolean;
   /** Computer only: closes the room for good, for both sides. */
   forget(): boolean;
+  /** Computer only: the mailbox tells a store app that something needs the person. */
+  notify(target: AppTarget): Promise<'sent' | 'gone' | 'failed'>;
   state(): LineState;
   otherThere(): boolean;
   /** Connects again at once, for example after the computer slept. */
@@ -18,6 +21,8 @@ const PING_MS = 50_000;
 const ANSWER_MS = 10_000;
 const FIRST_WAIT_MS = 1000;
 const LONGEST_WAIT_MS = 60_000;
+const NOTIFY_MS = 25_000;
+type Told = 'sent' | 'gone' | 'failed';
 
 /** One side's connection to the mailbox. It comes back by itself after a break, with longer and longer waits. */
 export function createLine(options: { url: string; keys: Keys; side: Side; onData: (data: ArrayBuffer) => void; onChange: () => void; onFull?: () => void; /** Never opens a new room, only one that is there. */ onlyKnown?: boolean }): Line {
@@ -30,6 +35,8 @@ export function createLine(options: { url: string; keys: Keys; side: Side; onDat
   let retry: ReturnType<typeof setTimeout> | undefined;
   let ping: ReturnType<typeof setInterval> | undefined;
   let answer: ReturnType<typeof setTimeout> | undefined;
+  /** The mailbox answers in order. */
+  let asked: ((told: Told) => void)[] = [];
 
   const set = (next: LineState, other: boolean): void => {
     if (state === next && there === other) return;
@@ -42,6 +49,7 @@ export function createLine(options: { url: string; keys: Keys; side: Side; onDat
   function lost(code: number): void {
     quiet();
     socket = null;
+    asked.splice(0).forEach(done => done('failed'));
     if (closed) return;
     if (code === GONE) { set('gone', false); return; }
     set('connecting', false);
@@ -74,6 +82,7 @@ export function createLine(options: { url: string; keys: Keys; side: Side; onDat
       if (data instanceof ArrayBuffer) options.onData(data);
       else if (data === 'pong') clearTimeout(answer);
       else if (data === 'full') options.onFull?.();
+      else if (data.startsWith('notified ')) asked.shift()?.(data === 'notified sent' ? 'sent' : data === 'notified gone' ? 'gone' : 'failed');
       else if (data === 'gone') { end(GONE); mine.close(); }
       else set('open', data === 'there');
     };
@@ -88,12 +97,18 @@ export function createLine(options: { url: string; keys: Keys; side: Side; onDat
   return {
     send: say,
     forget: () => say('forget'),
+    notify: ({ service, token }) => new Promise(done => {
+      if (!say(`notify ${service} ${token}`)) { done('failed'); return; }
+      asked = [...asked, done];
+      setTimeout(() => done('failed'), NOTIFY_MS); // Its place in the row stays, so a late answer reaches the right one.
+    }),
     state: () => state,
     otherThere: () => there,
     again() {
       if (closed || state === 'gone') return;
       wait = FIRST_WAIT_MS;
       const old = socket;
+      asked.splice(0).forEach(done => done('failed'));
       socket = null;
       old?.close();
       set('connecting', false);

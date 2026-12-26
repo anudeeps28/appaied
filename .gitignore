@@ -12,3 +12,10 @@ tasks/
 _prototype/
 grill-summary.md
 operator-state.md
+# Google's and the stores' keys
+google-services.json
+*.jks
+*.keystore
+*.p8
+*.p12
+*.mobileprovision

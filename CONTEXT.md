@@ -17,7 +17,7 @@ A desktop app that finds jobs, fills in the application forms, and sends nothing
 | link | the locked messages between phone and computer, and the connection | shared | `src/link/index.ts` |
 | shared | types, encrypted files, log, errors | — | `src/shared/index.ts` |
 
-`src/main.ts`, `src/calls.ts`, `src/ipc.ts`, `src/awake.ts` and `src/preload.ts` start the app and wire the modules together. `relay/` is the mailbox the phone and the computer meet at; it runs on Cloudflare and shares no code with the app. The map is enforced by `.dependency-cruiser.cjs`, which runs inside `npm test`; change both together.
+`src/main.ts`, `src/calls.ts`, `src/ipc.ts`, `src/awake.ts` and `src/preload.ts` start the app and wire the modules together. `relay/` is the mailbox the phone and the computer meet at; it runs on Cloudflare and shares no code with the app. `mobile/` holds the App Store and Play Store apps: thin shells around their own copy of `web`. The map is enforced by `.dependency-cruiser.cjs`, which runs inside `npm test`; change both together.
 
 ## Words
 
