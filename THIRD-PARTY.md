@@ -5,6 +5,7 @@ The app includes these. Each keeps its own licence, whose full text is in its pa
 | Software | Licence |
 |---|---|
 | @fontsource/schibsted-grotesk | OFL-1.1 |
+| @capacitor/android, @capacitor/app, @capacitor/core, @capacitor/ios, @capacitor/push-notifications (phone apps only) | MIT |
 | @xmldom/xmldom | MIT |
 | agent-base | MIT |
 | argparse | PSF-2.0 |
