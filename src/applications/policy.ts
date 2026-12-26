@@ -55,8 +55,11 @@ export function decide(field: FormField, step: number, proposal: Proposal | unde
     // The person's own words are used here, never Claude's version of them.
     const cover = saved ? coversSensitive(field.label, saved) : { covers: false, sure: false };
     if (!saved || !cover.covers) return blank;
-    const own = field.options.length > 0 ? matchOption(field.options, saved.value) ?? declineOption(field.options, saved.value) : asNumber(field, saved.value);
-    return own ? { ...base, value: own, source: 'saved', sure: cover.sure, open: false } : blank;
+    const option = matchOption(field.options, saved.value);
+    const own = field.options.length > 0 ? option ?? declineOption(field.options, saved.value) : asNumber(field, saved.value);
+    // A choice that isn't word for word what the person said ("No, not until 2028" as "No") is theirs to check.
+    const whole = option === undefined || option.trim().toLowerCase() === saved.value.trim().toLowerCase();
+    return own ? { ...base, value: own, source: 'saved', sure: cover.sure && whole, open: false } : blank;
   }
 
   let value = proposal.value.trim();

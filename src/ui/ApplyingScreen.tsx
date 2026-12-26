@@ -21,7 +21,7 @@ export function ApplyingScreen({ view, go }: { view: AppView; go: (s: Screen) =>
   useEffect(() => setPicture(''), [live.applicationId]);
   const sending = app?.state === 'submitting';
   const you = live.mode === 'you';
-  const paused = live.mode === 'paused';
+  const paused = live.mode === 'paused' && !sending; // Pausing holds the queue. What the person said to send still goes.
   const queue = applications.filter(a => a.state === 'approved' && a.id !== app?.id).sort((a, b) => a.queuedAt - b.queuedAt);
   const waiting = applications.filter(a => a.state === 'needs_human');
   const full = live.startedToday >= settings.dailyLimit;
@@ -32,7 +32,7 @@ export function ApplyingScreen({ view, go }: { view: AppView; go: (s: Screen) =>
   return (
     <main className="page">
       <div className="row spread" style={{ alignItems: 'flex-start', marginBottom: 22 }}><div><h1>{title}</h1><p className="muted" role="status" style={{ marginTop: 6 }}>{sub}</p></div>
-        <div className="row" style={{ gap: 8 }}>{app && !sending && !onPhone() && <button className="plain" onClick={() => void api.takeOver(!you)}>{you ? 'Hand it back' : 'Take over'}</button>}<button className="plain" onClick={() => void api.pause(!paused)}>{paused ? 'Carry on' : 'Pause'}</button></div></div>
+        <div className="row" style={{ gap: 8 }}>{app && !sending && !onPhone() && <button className="plain" onClick={() => void api.takeOver(!you)}>{you ? 'Hand it back' : 'Take over'}</button>}{!sending && <button className="plain" onClick={() => void api.pause(!paused)}>{paused ? 'Carry on' : 'Pause'}</button>}</div></div>
       <div className="split">
         {!onPhone() && <section aria-label="Browser" className={`browser ${app ? (you ? 'you' : paused ? '' : 'run') : ''}`}>
           {app ? <><div className="address"><svg aria-hidden width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#50615B" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 11h14v9H5zM8 11V8a4 4 0 018 0v3" /></svg><span>{live.url.replace(/^https?:\/\//, '')}</span><strong>{you ? 'You are typing' : paused ? 'Paused' : 'AppAIed is typing'}</strong></div>

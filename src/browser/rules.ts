@@ -50,7 +50,9 @@ export function matchOption(options: string[], value: string): string | undefine
   if (!want) return undefined;
   const exact = options.find(o => normal(o) === want);
   if (exact) return exact;
-  const close = options.filter(o => normal(o).startsWith(want) || want.startsWith(normal(o) || '\0'));
+  // Whole words only: "Not sure" must never pick "No".
+  const starts = (long: string, short: string): boolean => short !== '' && `${long} `.startsWith(`${short} `);
+  const close = options.filter(o => starts(normal(o), want) || starts(want, normal(o)));
   return close.length === 1 ? close[0] : undefined;
 }
 

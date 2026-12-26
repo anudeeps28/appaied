@@ -23,6 +23,14 @@ describe('what may be answered without asking', () => {
     expect(decide(f, 0, p, [{ ...own, alwaysAsk: true }])).toMatchObject({ value: '', open: true });
     expect(decide(f, 0, { ...p, savedId: 'made-up' }, [own])).toMatchObject({ value: '', open: true });
   });
+  it('asks to check a legal answer when the choice says less than the person did', () => {
+    const own = { id: 's', group: 'work' as const, question: 'Will you need visa sponsorship?', value: 'No, not until 2028', alwaysAsk: false };
+    const f = field({ label: own.question, options: ['Yes', 'No'], type: 'radio' });
+    const p = says({ value: 'No', source: 'saved', savedId: 's' });
+    expect(decide(f, 0, p, [own])).toMatchObject({ value: 'No', sure: false });
+    expect(decide(f, 0, p, [{ ...own, value: 'Not sure yet' }])).toMatchObject({ value: '', open: true });
+    expect(decide(f, 0, p, [{ ...own, value: 'no' }])).toMatchObject({ value: 'No', sure: true });
+  });
   it('keeps a saved legal answer to the question it was given for', () => {
     const own = { id: 's', group: 'work' as const, question: 'Can you legally work in the US?', value: 'Yes', alwaysAsk: false };
     const name = { ...own, id: 'n', group: 'basics' as const, question: 'Full name', value: 'Maya Rao' };
@@ -111,6 +119,14 @@ describe('buttons and options', () => {
     expect(matchOption(['Male', 'Female'], 'male')).toBe('Male');
     expect(matchOption(["Master's degree", 'Bachelor'], "Master's")).toBe("Master's degree");
     expect(matchOption(['Yes, now', 'Yes, later'], 'Yes')).toBeUndefined();
+    expect(matchOption(['Yes', 'No'], 'Yes, I am authorized')).toBe('Yes');
+  });
+  it.each(['Not now, but I will need it later', 'Not sure yet', 'None', 'Not to say', 'Yesterday'])('does not take the start of a word for an answer: %s', value => {
+    expect(matchOption(['Yes', 'No'], value)).toBeUndefined();
+  });
+  it('does not take a whole word for part of one', () => {
+    expect(matchOption(['Yes', 'None of these'], 'No')).toBeUndefined();
+    expect(matchOption(['10 years', '3 years'], '1')).toBeUndefined();
   });
 });
 
