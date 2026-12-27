@@ -4,6 +4,7 @@ import { app, BrowserWindow, dialog, Notification, powerMonitor, safeStorage, sh
 import { createAi } from './ai/index.ts';
 import { createApplications } from './applications/index.ts';
 import { createBrowser } from './browser/index.ts';
+import { createActions } from './actions.ts';
 import { createAwake } from './awake.ts';
 import { createRun } from './calls.ts';
 import { serve } from './ipc.ts';
@@ -145,59 +146,22 @@ function start(): void {
   const report = async (): Promise<string> =>
     [`AppAIed ${app.getVersion()} on ${process.platform} ${process.getSystemVersion()}`, `Claude Code: ${ai.status().state}`, '', log.read().split('\n').slice(-400).join('\n')].join('\n');
 
-  const run = createRun({
-    view: async () => view(),
-    checkAi: async () => { updates.check(); await ai.check(); }, // A newer version may be what gets them past this.
-    signInToAi: () => ai.signIn(),
-    installAi: () => ai.install(),
-    restartToUpdate: async () => updates.restart(),
-    openHelp: topic => shell.openExternal(HELP[topic]),
-    async chooseResume() {
-      const testFile = testDir ? process.env.APPAIED_RESUME : undefined;
-      const picked = testFile ? { filePaths: [testFile] } : await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'Resume', extensions: ['pdf', 'docx'] }] });
-      if (picked.filePaths[0]) await profile.addResume(picked.filePaths[0]);
+  const run = createRun(createActions({
+    view, report, parts: { ai, jobs, applications, profile, phones, updates },
+    desk: {
+      openHelp: topic => shell.openExternal(HELP[topic]),
+      openPath,
+      async pickResume() {
+        const testFile = testDir ? process.env.APPAIED_RESUME : undefined;
+        if (testFile) return testFile;
+        return (await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'Resume', extensions: ['pdf', 'docx'] }] })).filePaths[0] ?? null;
+      },
+      async saveText(name, text) {
+        const { filePath } = await dialog.showSaveDialog({ defaultPath: name });
+        if (filePath) { writeFileSync(filePath, text); shell.showItemInFolder(filePath); }
+      },
     },
-    rereadResume: () => profile.rereadResume(),
-    fillInMyself: async () => profile.fillInMyself(),
-    changeFacts: async change => profile.changeFacts(change),
-    async openResume() { const resume = profile.resume(); if (resume) await openPath(resume.path); },
-    changeSettings: async change => profile.changeSettings(change),
-    signInTo: site => jobs.signIn(site),
-    saidSignedIn: async site => jobs.saidSignedIn(site),
-    openSite: site => jobs.openSite(site),
-    changeAnswer: async (id, change) => profile.changeAnswer(id, change),
-    removeAnswer: async id => profile.removeAnswer(id),
-    checkNow: () => jobs.check(),
-    search: query => jobs.search(query),
-    applyToLink: async url => applications.add(jobs.approve([jobs.addLink(url).id])),
-    applyTo: async ids => applications.add(jobs.approve(ids)),
-    skipJob: async id => jobs.skip(id),
-    async undoJob(id) {
-      if (!applications.dropJob(id)) throw new Error('This application has moved on. Look at it again in your inbox.');
-      jobs.undo(id);
-    },
-    answer: async (id, key, value, remember) => applications.answer(id, key, value, remember),
-    edit: async (id, key, value) => applications.edit(id, key, value),
-    submit: async id => applications.submit(id),
-    drop: async id => applications.drop(id),
-    undoDrop: async id => applications.undoDrop(id),
-    retry: async id => applications.retry(id),
-    openInBrowser: id => applications.openForPerson(id),
-    handBack: async id => applications.handBack(id),
-    markSent: async id => applications.markSent(id),
-    async openLetter(id) { const path = await applications.letterFile(id); if (path) await openPath(path); },
-    setOutcome: async (id, state, nextStep) => applications.setOutcome(id, state, nextStep),
-    pause: async on => applications.pause(on),
-    takeOver: on => applications.takeOver(on),
-    report,
-    async saveReport() {
-      const { filePath } = await dialog.showSaveDialog({ defaultPath: 'appaied-problem-report.txt' });
-      if (filePath) { writeFileSync(filePath, await report()); shell.showItemInFolder(filePath); }
-    },
-    connectPhone: () => phones.connect(),
-    stopConnecting: async () => phones.stopConnecting(),
-    disconnectPhone: async id => phones.disconnect(id),
-  }, (name, error) => log.write({ step: `call_${name}`, error }));
+  }), (name, error) => log.write({ step: `call_${name}`, error }));
   serve(() => window, run);
 
   window = createWindow(log);

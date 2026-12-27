@@ -4,6 +4,7 @@ import type { Ai } from '../ai/index.ts';
 import type { Browser, FormSession } from '../browser/index.ts';
 import { mayAutomate, resumeText, type Profile } from '../profile/index.ts';
 import { openDoc, Problem, unreadable, type Answer, type Application, type Cipher, type Job, type LiveView, type Log } from '../shared/index.ts';
+import { createHeld, type Kept } from './held.ts';
 import { answeredByPerson, decide } from './policy.ts';
 import { newApplication, unsure as unsureSince, upgrade } from './saved.ts';
 import { Dropped, FormChanged, JobClosed, NeedsPerson, requireForm, requireReviewed, walkForm, type WalkHost } from './walk.ts';
@@ -50,8 +51,6 @@ const TICK_MS = 4000;
 const RESUME = /resume|résumé|\bcv\b|curriculum/i;
 const LETTER = /cover|letter|motivation/i;
 const OTHER_FILE = /transcript|sample|portfolio|certificat|licen[cs]e|reference|recommend|photo|picture|passport|\bid\b|diploma|degree|test|assignment|additional|supporting|other/i;
-/** Pages kept open for the person at once. The rest open again when they get to them. */
-const MOST_HELD = 3;
 const TROUBLE_REST_MS = 60_000;
 const LIMIT_REST_MS = 30 * 60_000;
 const OFFLINE_REST_MS = 2 * 60_000;
@@ -73,9 +72,7 @@ export function createApplications(options: ApplicationsOptions): Applications {
   let current: FormSession | null = null;
   let timer: NodeJS.Timeout | null = null;
   let restUntil = 0;
-  const held = new Map<string, FormSession>();
-  /** The page of the form each held session had filled in when it got to the submit button. */
-  const atSubmit = new Map<string, number>();
+  const held = createHeld(id => !list().find(a => a.id === id)?.pressed);
   /** Sends that could not even be written down. Never tried again until AppAIed restarts and asks the person. */
   const unwritten = new Set<string>();
 
@@ -90,7 +87,6 @@ export function createApplications(options: ApplicationsOptions): Applications {
   const patch = (id: string, change: Partial<Application>): void => {
     doc.update(d => ({ applications: d.applications.map(a => (a.id === id ? { ...a, ...change, updatedAt: Date.now() } : a)) }));
   };
-  const release = (id: string): void => { void held.get(id)?.close(); held.delete(id); atSubmit.delete(id); };
   const kick = (): void => { setTimeout(() => void tick(), 0); };
 
   // A crash or quit mid-way: filling starts again; a submit may or may not have gone out, so the person decides.
@@ -158,14 +154,10 @@ export function createApplications(options: ApplicationsOptions): Applications {
     };
   }
 
-  async function finish(id: string, session: FormSession, keep: boolean): Promise<void> {
-    if (keep && session.isOpen()) {
-      held.set(id, session);
-      // Never one where submit was pressed: that page is the only one that knows whether it went out.
-      const spare = [...held.keys()].filter(k => k !== id && !atSubmit.has(k) && !list().find(a => a.id === k)?.pressed);
-      spare.slice(0, Math.max(0, held.size - MOST_HELD)).forEach(release);
-    }
-    else { held.delete(id); atSubmit.delete(id); await session.close(); }
+  async function finish(id: string, page: Kept, keep: boolean): Promise<void> {
+    if (keep && page.session.isOpen()) { held.keep(id, page); return; }
+    held.forget(id);
+    await page.session.close();
   }
 
   /** Turns whatever stopped a run into something the person can act on. The draft is always kept. */
@@ -210,7 +202,7 @@ export function createApplications(options: ApplicationsOptions): Applications {
     } catch (error) {
       keep = stopped(id, error, false);
     } finally {
-      if (session) await finish(id, session, keep);
+      if (session) await finish(id, { session, atSubmit: null }, keep);
     }
   }
 
@@ -220,16 +212,16 @@ export function createApplications(options: ApplicationsOptions): Applications {
    */
   async function send(id: string): Promise<void> {
     const app = get(id);
-    const last = atSubmit.get(id);
     const waiting = held.get(id);
-    const back = last !== undefined && waiting?.isOpen() ? waiting : null;
+    let atSubmit = waiting?.session.isOpen() ? waiting.atSubmit : null;
+    const back = atSubmit === null ? null : waiting!.session;
     const sent = (): void => patch(id, { state: 'submitted', sentAt: Date.now(), error: '', duringSubmit: false, humanReason: null, nextStep: '' });
     const unsure = (error: string): void => patch(id, { state: 'failed', maybeSent: true, duringSubmit: false, humanReason: null, error });
     let session = back;
     let keep = false;
     let pressed = false;
     try {
-      let step = last ?? 0;
+      let step = atSubmit ?? 0;
       let answers = app.answers;
       if (back) {
         current = back;
@@ -241,7 +233,7 @@ export function createApplications(options: ApplicationsOptions): Applications {
         requireReviewed(page.fields, answers, step);
       } else {
         if (app.pressed) { unsure('The page was closed after I pressed submit, so I am not sure it was sent. Check before trying again.'); return; }
-        await waiting?.close();
+        await waiting?.session.close();
         session = await browser.openForm(app.job.url);
         current = session;
         setLive({ opened: true, url: session.url() });
@@ -249,7 +241,7 @@ export function createApplications(options: ApplicationsOptions): Applications {
         if (!walked.finished) throw new FormChanged('not finished');
         ({ step, answers } = walked);
         patch(id, { answers });
-        atSubmit.set(id, step);
+        atSubmit = step;
       }
       const { result, errors } = await session!.submit({
         afterHuman: back !== null,
@@ -266,7 +258,7 @@ export function createApplications(options: ApplicationsOptions): Applications {
         unsure("Something went wrong right after I pressed submit, so I'm not sure it was sent.");
       } else keep = stopped(id, error, true);
     } finally {
-      if (session) await finish(id, session, keep);
+      if (session) await finish(id, { session, atSubmit }, keep);
     }
   }
 
@@ -345,7 +337,7 @@ export function createApplications(options: ApplicationsOptions): Applications {
       patch(id, { state: 'submitting', formChanged: false, duringSubmit: false, pressed: false, error: '' });
       kick();
     },
-    drop(id) { expect(id, ...DROPPABLE); patch(id, { state: 'skipped' }); release(id); },
+    drop(id) { expect(id, ...DROPPABLE); patch(id, { state: 'skipped' }); held.release(id); },
     dropJob(jobId) {
       const app = list().find(a => a.job.id === jobId && a.state !== 'skipped');
       if (!app) return true;
@@ -356,12 +348,12 @@ export function createApplications(options: ApplicationsOptions): Applications {
     undoDrop(id) { expect(id, 'skipped'); patch(id, { state: 'approved', resumed: get(id).startedAt !== null }); kick(); },
     retry(id) {
       expect(id, 'failed', 'needs_human');
-      release(id);
+      held.release(id);
       patch(id, { state: 'approved', resumed: true, error: '', maybeSent: false, humanReason: null, duringSubmit: false, pressed: false });
       kick();
     },
     async openForPerson(id) {
-      const session = held.get(id);
+      const session = held.get(id)?.session;
       if (session?.isOpen()) await session.show();
       else await browser.openForPerson(get(id).job.url);
     },
@@ -369,13 +361,13 @@ export function createApplications(options: ApplicationsOptions): Applications {
       const app = expect(id, 'needs_human');
       // The click on Submit still stands for this application; only the site's check was in the way.
       if (app.duringSubmit) patch(id, { state: 'submitting', error: '' });
-      else { release(id); patch(id, { state: 'approved', resumed: true, humanReason: null, error: '' }); }
+      else { held.release(id); patch(id, { state: 'approved', resumed: true, humanReason: null, error: '' }); }
       kick();
     },
     markSent(id) {
       expect(id, 'needs_human', 'failed', 'ready');
       patch(id, { state: 'submitted', sentAt: Date.now(), maybeSent: false, error: '', humanReason: null });
-      release(id);
+      held.release(id);
     },
     setOutcome(id, state, nextStep) { expect(id, 'submitted', 'interview', 'closed'); patch(id, { state, nextStep }); },
     pause(on) { paused = on; restUntil = 0; setLive({ mode: on ? 'paused' : busy ? 'run' : 'idle' }); if (!on) kick(); },
