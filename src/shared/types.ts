@@ -165,6 +165,15 @@ export interface LiveView {
   nextStartAt: number | null;
 }
 
+/** Phones the person connected, and the code on the screen while they connect one. */
+export interface PhonesView {
+  /** Whether this build can connect phones at all. */
+  possible: boolean;
+  /** `picture` is the code to scan as an SVG path, `size` squares wide. */
+  connecting: { link: string; picture: string; size: number; until: number; ready: boolean } | null;
+  phones: { id: string; name: string; addedAt: number; seenAt: number | null; here: boolean; notifies: boolean }[];
+}
+
 export interface AppView {
   settings: Settings;
   ai: AiStatus;
@@ -179,4 +188,5 @@ export interface AppView {
   jobs: JobsView;
   applications: Application[];
   live: LiveView;
+  phones: PhonesView;
 }

@@ -5,9 +5,10 @@ import mammoth from 'mammoth';
 import { extractText, getDocumentProxy } from 'unpdf';
 import { z } from 'zod';
 import type { Ai } from '../ai/index.ts';
-import { openDoc, Problem, type Cipher, type Log, type Resume, type ResumeFacts, type ResumeReading, type SavedAnswer, type Settings } from '../shared/index.ts';
+import { openDoc, Problem, unreadable, type Cipher, type Log, type Resume, type ResumeFacts, type ResumeReading, type SavedAnswer, type Settings } from '../shared/index.ts';
 import { sensitivityOf } from './sensitive.ts';
 
+export { mayAutomate, siteOf } from './sites.ts';
 export { coversSensitive, declineOption, isAgreement, sensitivityOf } from './sensitive.ts';
 
 /** The resume as Claude should read it: the person's own corrections come first and win. */
@@ -68,6 +69,12 @@ const initial = (): ProfileData => ({
   ],
 });
 
+/** Settings added since the file was saved get their starting value, also the ones inside `sites`. */
+const upgrade = (saved: ProfileData): ProfileData => {
+  const { settings } = initial();
+  return { ...saved, settings: { ...settings, ...saved.settings, sites: { ...settings.sites, ...saved.settings.sites } } };
+};
+
 const basicsSchema = z.object({
   basics: z.array(z.object({ question: z.string(), value: z.string() })),
   jobs: z.array(z.string()), schools: z.array(z.string()), skills: z.array(z.string()), kind: z.string(), place: z.string(),
@@ -108,7 +115,7 @@ async function readResume(path: string): Promise<string> {
 
 export function createProfile(options: { dir: string; cipher: Cipher; ai: Ai; log: Log }): Profile {
   const { dir, cipher, ai, log } = options;
-  const doc = openDoc<ProfileData>(join(dir, 'profile.bin'), cipher, initial(), error => log.write({ step: 'profile_unreadable', error }));
+  const doc = openDoc<ProfileData>(join(dir, 'profile.bin'), cipher, initial(), { onUnreadable: unreadable(log, 'profile'), upgrade });
 
   let reading: ResumeReading = { startedAt: null, error: '' };
   let turn = 0; // Only the latest reading may change anything.

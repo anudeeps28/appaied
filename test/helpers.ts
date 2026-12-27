@@ -24,7 +24,7 @@ export const fakeAi: Ai = {
       answers: fields.map(f => {
         const base = { key: f.key, sure: true, agreement: false, sensitivity: 'none', suggestions: [] };
         const known = saved.find(s => s.question.toLowerCase() === f.label.toLowerCase());
-        if (known) return { ...base, value: known.value, source: 'saved', savedId: known.id };
+        if (known) return { ...base, value: known.value ?? '', source: 'saved', savedId: known.id };
         if (/why/i.test(f.label)) return { ...base, value: 'I want my reports to help care teams act sooner.', source: 'written' };
         const fact = facts.find(([r]) => r.test(f.label));
         // Guesses at sensitive questions, as a careless model might. The app must refuse these.
@@ -56,8 +56,7 @@ export const job = (url: string): Job => ({
   description: 'Reports', summary: '', why: '', fits: [], gaps: [], strong: false, origin: 'manual', status: 'approved',
 });
 
-export function setUp(browser: Browser, work?: string, cipher: Cipher = plain): { apps: Applications; profile: Profile; dir: string } {
-  const dir = tempDir();
+export function setUp(browser: Browser, work?: string, cipher: Cipher = plain, dir = tempDir()): { apps: Applications; profile: Profile; dir: string } {
   const profile = fakeProfile(dir, work);
   const apps = createApplications({
     dir, cipher, ai: fakeAi, browser, profile, log: quiet, gapMs: 0,

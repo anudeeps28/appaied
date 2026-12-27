@@ -20,7 +20,7 @@ if (browser) {
   let page;
   for (let i = 0; i < 60 && !(page = browser.contexts()[0].pages()[0]); i++) await wait(500);
   if (page) {
-    opened = await page.getByText('Connect your AI').waitFor({ timeout: 60_000 }).then(() => true, () => false);
+    opened = await page.getByRole('heading', { name: 'Connect Claude' }).waitFor({ timeout: 60_000 }).then(() => true, () => false);
     await page.screenshot({ path: join(folder, 'opened.png') });
     console.log(await page.evaluate(() => document.body.innerText));
   }

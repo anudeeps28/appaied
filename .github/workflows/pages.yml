@@ -1,6 +1,7 @@
-name: site
+name: old address
+# The website lives at https://appaied.pages.dev (Cloudflare Pages, from site/). This only sends people there.
 on:
-  push: { branches: [main], paths: ['site/**', '.github/workflows/pages.yml'] }
+  push: { branches: [main], paths: ['site-old/**', '.github/workflows/pages.yml'] }
   workflow_dispatch:
 permissions: { contents: read, pages: write, id-token: write }
 concurrency: { group: pages, cancel-in-progress: true }
@@ -13,6 +14,6 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
-        with: { path: site }
+        with: { path: site-old }
       - id: deploy
         uses: actions/deploy-pages@v4

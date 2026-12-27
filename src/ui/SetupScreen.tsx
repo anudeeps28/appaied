@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { AppView, Settings } from '../shared/index.ts';
 import { AiStep } from './AiStep.tsx';
-import { api } from './api.ts';
+import { api, did } from './api.ts';
 import { Brand } from './Brand.tsx';
 import { ResumeStep } from './ResumeStep.tsx';
 import { SitesStep } from './SitesStep.tsx';
@@ -60,7 +60,7 @@ export function SetupScreen({ view, done }: { view: AppView; done: () => void })
   const finish = async (): Promise<void> => {
     const described = [want.kind.trim(), want.place.trim(), want.lowestPay.trim() && `${want.lowestPay.trim()} or more`].filter(Boolean).join(', ');
     const same = setupDone && want.kind === kind && want.place === place && want.lowestPay === lowestPay;
-    await api.changeSettings({ ...want, ...(same ? {} : { want: described }), setupDone: true });
+    if (!await did('changeSettings', { ...want, ...(same ? {} : { want: described }), setupDone: true })) return;
     if (!setupDone) void api.checkNow();
     done();
   };

@@ -1,0 +1,25 @@
+{
+  // The mailbox between a phone and the computer. Not connected to any other site.
+  "name": "appaied-phone",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": false }, // No request logs are kept.
+  "workers_dev": false, // Only reached through the phone page (relay/page).
+  "preview_urls": false,
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  "ratelimits": [
+    { "name": "TRIES", "namespace_id": "7301", "simple": { "limit": 60, "period": 60 } },
+    { "name": "NEW_ROOMS", "namespace_id": "7302", "simple": { "limit": 20, "period": 60 } }
+  ],
+  // On this computer only, for trying it and for the tests: the page and the mailbox in one.
+  "env": { "local": {
+    "assets": { "directory": "../out/phone", "binding": "ASSETS", "run_worker_first": ["/room/*"] },
+    "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+    "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+    "ratelimits": [
+      { "name": "TRIES", "namespace_id": "7301", "simple": { "limit": 60, "period": 60 } },
+      { "name": "NEW_ROOMS", "namespace_id": "7302", "simple": { "limit": 20, "period": 60 } }
+    ]
+  } }
+}

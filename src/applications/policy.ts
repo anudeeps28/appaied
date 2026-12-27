@@ -15,6 +15,11 @@ export const proposalSchema = z.object({
     suggestions: z.array(z.string()).max(4).optional(),
   })),
 });
+/** Boxes the person ticks. What they agree to is often in the text beside them. */
+const TICKED: FormField['type'][] = ['checkbox', 'checkboxes'];
+/** Longer lists are countries and schools, not statements. */
+const MOST_READ = 40;
+
 export type Proposal = z.infer<typeof proposalSchema>['answers'][number];
 
 /** Number boxes take digits only: "$120,000" and "120k" become 120000. Empty when it is not a number. */
@@ -30,9 +35,11 @@ function asNumber(field: { type: FormField['type'] }, value: string): string {
  * personal questions are only answered from something the person saved.
  */
 export function decide(field: FormField, step: number, proposal: Proposal | undefined, savedAnswers: SavedAnswer[]): Answer {
-  const agreement = isAgreement(field.label) || (field.type === 'checkbox' && isAgreement(field.context))
+  // The wording that matters can also be in the choices: "Applicant statement", with only "I agree to arbitration" to pick.
+  const choices = field.options.length <= MOST_READ ? field.options : [];
+  const agreement = [field.label, ...choices].some(isAgreement) || (TICKED.includes(field.type) && isAgreement(field.context))
     || proposal?.agreement === true;
-  const byCode = sensitivityOf(field.label);
+  const byCode = [field.label, ...choices].map(sensitivityOf).find(s => s !== 'none') ?? 'none';
   const sensitivity = byCode === 'none' ? proposal?.sensitivity ?? 'none' : byCode;
   const guarded = agreement || sensitivity !== 'none';
   // A choice the site made on something only the person may answer has to be settled by them.
@@ -45,18 +52,24 @@ export function decide(field: FormField, step: number, proposal: Proposal | unde
   if (agreement) return empty;
   // What the site filled in is kept only when nothing better is known, and always shown as something to check.
   const blank: Answer = guarded || field.type === 'checkbox' || !field.current ? empty : { ...base, value: field.current, source: 'site', sure: false, open: false };
-  if (!proposal || proposal.source === 'unknown' || !proposal.value.trim()) return blank;
+  if (!proposal || proposal.source === 'unknown') return blank;
 
   const saved = proposal.source === 'saved'
     ? savedAnswers.find(a => a.id === proposal.savedId && !a.alwaysAsk && a.value.trim() !== '') : undefined;
   if (proposal.source === 'saved' && !saved) return blank;
+  // What the person said about their health, pay or visa answers only questions about that, wherever a page asks for it to be put.
+  if (saved && sensitivity === 'none' && sensitivityOf(saved.question) !== 'none') return blank;
+  if (!proposal.value.trim() && sensitivity === 'none') return blank;
   if (field.type === 'checkbox' && !saved) return blank; // A tick is a statement; it needs the person's own words behind it.
   if (sensitivity !== 'none') {
     // The person's own words are used here, never Claude's version of them.
     const cover = saved ? coversSensitive(field.label, saved) : { covers: false, sure: false };
     if (!saved || !cover.covers) return blank;
-    const own = field.options.length > 0 ? matchOption(field.options, saved.value) ?? declineOption(field.options, saved.value) : asNumber(field, saved.value);
-    return own ? { ...base, value: own, source: 'saved', sure: cover.sure, open: false } : blank;
+    const option = matchOption(field.options, saved.value);
+    const own = field.options.length > 0 ? option ?? declineOption(field.options, saved.value) : asNumber(field, saved.value);
+    // A choice that isn't word for word what the person said ("No, not until 2028" as "No") is theirs to check.
+    const whole = option === undefined || option.trim().toLowerCase() === saved.value.trim().toLowerCase();
+    return own ? { ...base, value: own, source: 'saved', sure: cover.sure && whole, open: false } : blank;
   }
 
   let value = proposal.value.trim();

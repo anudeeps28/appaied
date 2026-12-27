@@ -1,20 +1,22 @@
 {
   "name": "appaied",
   "productName": "AppAIed",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "private": true,
   "license": "MIT",
-  "homepage": "https://anudeeps28.github.io/appaied/",
+  "homepage": "https://appaied.pages.dev/",
   "description": "Finds jobs, fills in the forms, and sends nothing until you say so.",
   "author": "AppAIed",
   "type": "module",
   "main": "out/main/main.js",
   "scripts": {
     "dev": "electron-vite dev",
-    "build": "electron-vite build",
-    "typecheck": "tsc --noEmit",
+    "build": "electron-vite build && npm run build:phone",
+    "build:phone": "vite build -c vite.phone.config.ts",
+    "build:store": "vite build -c vite.phone.config.ts --mode store && cap sync",
+    "typecheck": "tsc --noEmit && tsc -p relay",
     "test": "npm run typecheck && npm run modules && vitest run",
-    "modules": "depcruise src --config .dependency-cruiser.cjs",
+    "modules": "depcruise src relay/worker.ts --config .dependency-cruiser.cjs",
     "dist:mac": "electron-vite build && electron-builder --mac",
     "dist:win": "electron-vite build && electron-builder --win --x64"
   },
@@ -23,9 +25,18 @@
     "mammoth": "^1.13.1",
     "playwright-core": "^1.66.1",
     "unpdf": "^3.1.0",
+    "uqr": "^0.1.3",
+    "web-push": "^4.0.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/app": "^9.0.3",
+    "@capacitor/cli": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/ios": "^9.2.1",
+    "@capacitor/push-notifications": "^9.0.3",
+    "@cloudflare/workers-types": "^5.20261223.1",
     "@fontsource/schibsted-grotesk": "^5.3.1",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
@@ -35,10 +46,12 @@
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
+    "jsqr": "^1.4.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
   }
 }

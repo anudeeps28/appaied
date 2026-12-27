@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import type { Ai } from '../ai/index.ts';
 import type { Browser, FormSession } from '../browser/index.ts';
-import { resumeText, type Profile } from '../profile/index.ts';
-import { openDoc, Problem, type Answer, type Application, type Cipher, type Job, type LiveView, type Log } from '../shared/index.ts';
+import { mayAutomate, resumeText, type Profile } from '../profile/index.ts';
+import { openDoc, Problem, unreadable, type Answer, type Application, type Cipher, type Job, type LiveView, type Log } from '../shared/index.ts';
 import { answeredByPerson, decide } from './policy.ts';
+import { newApplication, unsure as unsureSince, upgrade } from './saved.ts';
 import { Dropped, FormChanged, JobClosed, NeedsPerson, requireForm, requireReviewed, walkForm, type WalkHost } from './walk.ts';
 import { proposeAnswers, writeLetter } from './writer.ts';
 
@@ -25,6 +26,8 @@ export interface Applications {
   /** The one way anything is ever sent: the person's click on this application. */
   submit(id: string): void;
   drop(id: string): void;
+  /** Drops the application for this job, whatever stage it is at. False when it is being sent or may have been. */
+  dropJob(jobId: string): boolean;
   undoDrop(id: string): void;
   retry(id: string): void;
   openForPerson(id: string): Promise<void>;
@@ -41,11 +44,15 @@ export interface Applications {
   onChange(listener: () => void): void;
 }
 
+const DROPPABLE: Application['state'][] = ['approved', 'filling', 'needs_answer', 'ready', 'needs_human', 'failed'];
 const GAP_MS = 5 * 60_000;
 const TICK_MS = 4000;
 const RESUME = /resume|résumé|\bcv\b|curriculum/i;
 const LETTER = /cover|letter|motivation/i;
 const OTHER_FILE = /transcript|sample|portfolio|certificat|licen[cs]e|reference|recommend|photo|picture|passport|\bid\b|diploma|degree|test|assignment|additional|supporting|other/i;
+/** Pages kept open for the person at once. The rest open again when they get to them. */
+const MOST_HELD = 3;
+const TROUBLE_REST_MS = 60_000;
 const LIMIT_REST_MS = 30 * 60_000;
 const OFFLINE_REST_MS = 2 * 60_000;
 const UNSURE = "I pressed submit, but the site didn't confirm it. Check before trying again, so it isn't sent twice.";
@@ -53,7 +60,11 @@ const dayOf = (t: number): string => new Date(t).toDateString();
 
 export function createApplications(options: ApplicationsOptions): Applications {
   const { ai, browser, profile, log } = options;
-  const doc = openDoc<{ applications: Application[] }>(join(options.dir, 'applications.bin'), options.cipher, { applications: [] }, error => log.write({ step: 'applications_unreadable', error }));
+  let wentBack = false;
+  const doc = openDoc<{ applications: Application[] }>(join(options.dir, 'applications.bin'), options.cipher, { applications: [] }, {
+    onUnreadable(error, restored) { wentBack = restored; unreadable(log, 'applications')(error, restored); }, upgrade,
+  });
+  if (wentBack) doc.update(d => ({ applications: d.applications.map(unsureSince) }));
   let listeners: (() => void)[] = [];
   let live: LiveView = { applicationId: null, url: '', mode: 'idle', opened: false, resumeAdded: false, startedToday: 0, nextStartAt: null };
   let paused = false;
@@ -79,6 +90,7 @@ export function createApplications(options: ApplicationsOptions): Applications {
   const patch = (id: string, change: Partial<Application>): void => {
     doc.update(d => ({ applications: d.applications.map(a => (a.id === id ? { ...a, ...change, updatedAt: Date.now() } : a)) }));
   };
+  const release = (id: string): void => { void held.get(id)?.close(); held.delete(id); atSubmit.delete(id); };
   const kick = (): void => { setTimeout(() => void tick(), 0); };
 
   // A crash or quit mid-way: filling starts again; a submit may or may not have gone out, so the person decides.
@@ -128,7 +140,7 @@ export function createApplications(options: ApplicationsOptions): Applications {
       async checkpoint(before) {
         let hadBrowser = false;
         while ((paused && !sending) || live.mode === 'you') {
-          if (!session.isOpen()) break;
+          if (!session.isOpen() || get(id).state === 'skipped') break;
           if (live.mode === 'you' && !hadBrowser) { hadBrowser = true; await before(); }
           await new Promise(r => setTimeout(r, 200));
         }
@@ -147,7 +159,12 @@ export function createApplications(options: ApplicationsOptions): Applications {
   }
 
   async function finish(id: string, session: FormSession, keep: boolean): Promise<void> {
-    if (keep && session.isOpen()) held.set(id, session);
+    if (keep && session.isOpen()) {
+      held.set(id, session);
+      // Never one where submit was pressed: that page is the only one that knows whether it went out.
+      const spare = [...held.keys()].filter(k => k !== id && !atSubmit.has(k) && !list().find(a => a.id === k)?.pressed);
+      spare.slice(0, Math.max(0, held.size - MOST_HELD)).forEach(release);
+    }
     else { held.delete(id); atSubmit.delete(id); await session.close(); }
   }
 
@@ -176,7 +193,7 @@ export function createApplications(options: ApplicationsOptions): Applications {
     let session: FormSession | null = null;
     let keep = false;
     try {
-      if (/(^|\.)(linkedin|indeed)\.com$/.test(new URL(app.job.url).hostname) && !profile.settings().riskAccepted) {
+      if (!mayAutomate(app.job.url, profile.settings())) {
         throw new NeedsPerson('stuck', "LinkedIn and Indeed don't allow automated tools. Do this one yourself, or accept the risk in setup.");
       }
       session = await browser.openForm(app.job.url);
@@ -278,6 +295,7 @@ export function createApplications(options: ApplicationsOptions): Applications {
       await (next.send ? send(next.id) : fill(next.id));
     } catch (error) {
       if (next.send) unwritten.add(next.id);
+      restUntil = Date.now() + TROUBLE_REST_MS; // Most likely a full disk. Trying again at once would only fill the log.
       log.write({ step: 'run_failed', error });
     } finally {
       busy = false;
@@ -305,10 +323,7 @@ export function createApplications(options: ApplicationsOptions): Applications {
     add(jobs) {
       const known = new Set(list().filter(a => a.state !== 'skipped').map(a => a.job.id));
       const now = Date.now();
-      const fresh = jobs.filter(j => !known.has(j.id)).map((job, i): Application => ({
-        id: randomUUID(), job, state: 'approved', answers: [], resumeName: '', progress: { filled: 0, total: 0 }, queuedAt: now + i, updatedAt: now,
-        startedAt: null, sentAt: null, nextStep: '', error: '', humanReason: null, duringSubmit: false, pressed: false, resumeAt: 0, maybeSent: false, formChanged: false, resumed: false,
-      }));
+      const fresh = jobs.filter(j => !known.has(j.id)).map((job, i) => ({ ...newApplication(randomUUID(), job, now), queuedAt: now + i }));
       if (fresh.length) doc.update(d => ({ applications: [...d.applications, ...fresh] }));
       kick();
     },
@@ -330,10 +345,18 @@ export function createApplications(options: ApplicationsOptions): Applications {
       patch(id, { state: 'submitting', formChanged: false, duringSubmit: false, pressed: false, error: '' });
       kick();
     },
-    drop(id) { expect(id, 'approved', 'filling', 'needs_answer', 'ready', 'needs_human', 'failed'); patch(id, { state: 'skipped' }); void held.get(id)?.close(); held.delete(id); },
+    drop(id) { expect(id, ...DROPPABLE); patch(id, { state: 'skipped' }); release(id); },
+    dropJob(jobId) {
+      const app = list().find(a => a.job.id === jobId && a.state !== 'skipped');
+      if (!app) return true;
+      if (app.maybeSent || !DROPPABLE.includes(app.state)) return false;
+      this.drop(app.id);
+      return true;
+    },
     undoDrop(id) { expect(id, 'skipped'); patch(id, { state: 'approved', resumed: get(id).startedAt !== null }); kick(); },
     retry(id) {
       expect(id, 'failed', 'needs_human');
+      release(id);
       patch(id, { state: 'approved', resumed: true, error: '', maybeSent: false, humanReason: null, duringSubmit: false, pressed: false });
       kick();
     },
@@ -346,13 +369,13 @@ export function createApplications(options: ApplicationsOptions): Applications {
       const app = expect(id, 'needs_human');
       // The click on Submit still stands for this application; only the site's check was in the way.
       if (app.duringSubmit) patch(id, { state: 'submitting', error: '' });
-      else { void held.get(id)?.close(); held.delete(id); patch(id, { state: 'approved', resumed: true, humanReason: null, error: '' }); }
+      else { release(id); patch(id, { state: 'approved', resumed: true, humanReason: null, error: '' }); }
       kick();
     },
     markSent(id) {
       expect(id, 'needs_human', 'failed', 'ready');
       patch(id, { state: 'submitted', sentAt: Date.now(), maybeSent: false, error: '', humanReason: null });
-      void held.get(id)?.close(); held.delete(id);
+      release(id);
     },
     setOutcome(id, state, nextStep) { expect(id, 'submitted', 'interview', 'closed'); patch(id, { state, nextStep }); },
     pause(on) { paused = on; restUntil = 0; setLive({ mode: on ? 'paused' : busy ? 'run' : 'idle' }); if (!on) kick(); },

@@ -16,4 +16,9 @@ export function nextCheck(last: number | null, now = Date.now()): number {
   return [...timesOn(now, 0), ...timesOn(now, 1)].find(t => t > now)!;
 }
 
+const RETRY_MS = 5 * 60_000;
+const MOST_RETRY_MS = 3_600_000;
+/** How long to wait after a check without a connection: 5 minutes, then longer each time, up to an hour. */
+export const retryIn = (timesBefore: number): number => Math.min(MOST_RETRY_MS, RETRY_MS * 2 ** Math.min(timesBefore, 10));
+
 export const sameDay = (a: number, b: number): boolean => new Date(a).toDateString() === new Date(b).toDateString();

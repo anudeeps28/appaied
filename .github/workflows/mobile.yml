@@ -1,0 +1,79 @@
+name: mobile
+# Builds the iPhone and Android apps, opens each on a pretend phone and walks through the example mode.
+on:
+  pull_request: { paths: ['mobile/**', 'src/web/**', 'src/ui/**', 'src/link/**', 'capacitor.config.ts', 'vite.phone.config.ts', 'package-lock.json', '.github/workflows/mobile.yml'] }
+  push: { branches: [feat/mobile] }
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: 'mobile-${{ github.ref }}', cancel-in-progress: true }
+env:
+  MAESTRO: https://github.com/mobile-dev-inc/maestro/releases/download/cli-2.14.0/maestro.zip
+  MAESTRO_SUM: 8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500
+  MAESTRO_CLI_NO_ANALYTICS: '1'
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - run: npm run build:store
+      - run: ./gradlew assembleDebug bundleRelease --console=plain
+        working-directory: mobile/android
+      - uses: actions/upload-artifact@v4
+        with: { name: android-app, path: 'mobile/android/app/build/outputs/**/*.a[pa][kb]', if-no-files-found: error, retention-days: 14 }
+      - name: Get Maestro
+        run: |
+          curl -sSfL "$MAESTRO" -o "$RUNNER_TEMP/maestro.zip"
+          echo "$MAESTRO_SUM  $RUNNER_TEMP/maestro.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          # The pretend phone's own home screen sometimes hangs, and its message would cover the app. If ours hangs, the walk fails anyway.
+          script: |
+            adb shell settings put global hide_error_dialogs 1
+            adb install mobile/android/app/build/outputs/apk/debug/app-debug.apk
+            mkdir -p shots && cd shots && maestro test ../mobile/flow.yaml --debug-output debug || (adb exec-out screencap -p > failed.png; adb logcat -d -t 400 > log.txt; exit 1)
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: android-screens, path: shots/, include-hidden-files: true, if-no-files-found: ignore, retention-days: 7 }
+  iphone:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - run: npm run build:store
+      - run: xcodebuild -version
+      - run: xcodebuild -project mobile/ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build-ios CODE_SIGNING_ALLOWED=NO -quiet build
+      - name: Get Maestro
+        run: |
+          curl -sSfL "$MAESTRO" -o "$RUNNER_TEMP/maestro.zip"
+          echo "$MAESTRO_SUM  $RUNNER_TEMP/maestro.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
+      - name: Walk through it on a pretend iPhone
+        run: |
+          id=$(xcrun simctl list devices available -j | node -e 'const d=JSON.parse(require("fs").readFileSync(0));const all=Object.entries(d.devices).filter(([k])=>k.includes("iOS")).flatMap(([,v])=>v).filter(x=>/^iPhone \d+( Pro)?$/.test(x.name));console.log(all.at(-1).udid)')
+          xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b
+          xcrun simctl install "$id" build-ios/Build/Products/Debug-iphonesimulator/App.app
+          mkdir -p shots && cd shots
+          maestro --device "$id" test ../mobile/flow.yaml --debug-output debug || { xcrun simctl io "$id" screenshot failed.png; exit 1; }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: iphone-screens, path: shots/, include-hidden-files: true, if-no-files-found: ignore, retention-days: 7 }

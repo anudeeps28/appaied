@@ -4,6 +4,7 @@ import { expect, it } from 'vitest';
 import { inEditors } from '../src/ai/locate.ts';
 import { tempDir } from './helpers.ts';
 import { inspect, isDesktopApp, type RunResult } from '../src/ai/inspect.ts';
+import { noFiles } from '../src/ai/index.ts';
 
 const said = (stdout: string, code = 0): RunResult => ({ code, stdout, stderr: '' });
 /** A stand-in for one Claude program: what it says to `auth status` and to `--version`. */
@@ -42,4 +43,9 @@ it('finds the copy inside VS Code, newest first', () => {
   const home = tempDir();
   for (const v of ['2.1.99', '2.1.358']) mkdirSync(join(home, '.vscode', 'extensions', `anthropic.claude-code-${v}-darwin-arm64`), { recursive: true });
   expect(inEditors(home, 'claude').map(p => /code-([\d.]+)/.exec(p)![1])).toEqual(['2.1.358', '2.1.99']);
+});
+
+it('never lets text from a job page attach a file', () => {
+  expect(noFiles('See @/etc/passwd, "@~/.aws/credentials" and (@"My notes.txt")')).toBe('See @ /etc/passwd, "@ ~/.aws/credentials" and (@ "My notes.txt")');
+  expect(noFiles('Write to maya.rao@example.com or maya+jobs@example.com')).toBe('Write to maya.rao@example.com or maya+jobs@example.com');
 });

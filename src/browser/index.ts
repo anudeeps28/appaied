@@ -2,6 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { BrowserContext, Page } from 'playwright-core';
 import type { Log } from '../shared/index.ts';
 import { findChrome, isAsleep, startChrome, wake, type Chrome } from './chrome.ts';
+import { closeSoon, limited, STEP_MS, VISIT_MS, within } from './limit.ts';
 import { quietPage, visitorContext, type Look } from './quiet.ts';
 import { createSession, type FormSession } from './session.ts';
 
@@ -73,21 +74,27 @@ export function createBrowser(options: { profileDir: string; log: Log; headless?
 
   return {
     chromeFound: () => findChrome() !== null,
-    openForm: async url => createSession(await open(url, 'behind')),
+    async openForm(url) {
+      let late = false;
+      const opening = open(url, 'behind').then(page => { if (late) void page.close().catch(() => undefined); return page; });
+      return limited(createSession(await within(STEP_MS, opening, () => { late = true; })));
+    },
     openForPerson: async url => { await (await open(url, 'front')).bringToFront(); },
     async withPage(url, work) {
       const page = await open(url, 'minimized');
-      try { return await work(page); } finally { await page.close().catch(() => undefined); }
+      try { return await within(VISIT_MS, work(page)); } finally { await closeSoon(page); }
     },
     async withVisitorPage(url, work) {
       const safe = webOnly(url);
       const { chrome } = await ready();
       const { context: visitor, id } = await visitorContext(chrome.browser);
       try {
-        const page = await newPage(chrome, visitor, 'minimized', id);
-        await page.goto(safe, { waitUntil: 'domcontentloaded', timeout: 45_000 });
-        return await work(page);
-      } finally { await visitor.close().catch(() => undefined); }
+        return await within(VISIT_MS, (async () => {
+          const page = await newPage(chrome, visitor, 'minimized', id);
+          await page.goto(safe, { waitUntil: 'domcontentloaded', timeout: 45_000 });
+          return work(page);
+        })());
+      } finally { await closeSoon(visitor); }
     },
     async cookieNames(url) {
       const now = await running?.catch(() => null);

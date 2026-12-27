@@ -98,3 +98,5 @@ dialog { border: 1px solid var(--line); border-radius: 12px; padding: 24px; widt
 @media (max-width: 1080px) { .inbox { flex-direction: column; } .list { flex: none; height: auto; max-height: 46vh; position: static; border-right: 0; border-bottom: 1px solid var(--line); } .detail { min-height: 0; flex: 1; } }
 @media (max-width: 900px) { .app { flex-direction: column; } .rail, .setup .rail { flex: none; height: auto; position: static; padding: 16px; } .page { padding: 22px 18px; } .job, .answer, .saved { grid-template-columns: 1fr; } .job > :last-child { text-align: left !important; } .detail header, .body, .foot { padding-left: 20px; padding-right: 20px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.connect { padding: 24px; display: flex; flex-wrap: wrap; gap: 28px; align-items: center; } .connect ol { padding-left: 20px; }
+.qr { width: 232px; height: 232px; display: grid; place-items: center; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 6px; } .qr svg { width: 100%; height: 100%; }

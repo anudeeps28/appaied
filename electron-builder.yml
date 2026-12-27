@@ -1,7 +1,14 @@
 appId: io.github.anudeeps28.appaied
 productName: AppAIed
 directories: { output: dist, buildResources: build }
-files: [out/**, package.json, LICENSE, THIRD-PARTY.md]
+files: [out/**, '!out/phone/**', package.json, LICENSE, THIRD-PARTY.md]
+# The finished app can't be started as a plain Node program or with a debugger, and only runs its own unchanged code.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
 mac:
   category: public.app-category.productivity
   minimumSystemVersion: '13.0'

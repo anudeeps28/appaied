@@ -1,5 +1,5 @@
 import type { AiStatus, AppView } from '../shared/index.ts';
-import { api } from './api.ts';
+import { api, onPhone } from './api.ts';
 
 type State = AiStatus['state'];
 const TEXT: Record<State, [string, string]> = {
@@ -54,5 +54,5 @@ export function AiStep({ view }: { view: AppView }) {
 export function AiNotice({ view }: { view: AppView }) {
   const { state } = view.ai;
   if (!NOTICE[state]) return null;
-  return <div className="notice" style={{ borderRadius: 0, borderWidth: '0 0 1px' }}><span role="status">{NOTICE[state]}</span><span className="row"><Buttons state={state} /></span></div>;
+  return <div className="notice" style={{ borderRadius: 0, borderWidth: '0 0 1px' }}><span role="status">{NOTICE[state]}{onPhone() && state !== 'limit' && ' You can fix this in AppAIed on your computer.'}</span>{!onPhone() && <span className="row"><Buttons state={state} /></span>}</div>;
 }

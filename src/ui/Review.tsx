@@ -1,14 +1,28 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Answer, Application } from '../shared/index.ts';
-import { api } from './api.ts';
+import { api, onPhone } from './api.ts';
 import { SOURCES } from './format.ts';
 
 export const keyOf = (a: Answer): string => `${a.step}/${a.key}`;
 const isResume = (a: Answer): boolean => a.type === 'file' && a.source !== 'ai_written' && a.source !== 'user';
 const sourceOf = (a: Answer): string => (a.open ? 'This needs your answer' : a.type === 'checkbox' && !a.value ? 'Left unticked' : a.sure || a.source === 'ai_written' ? SOURCES[a.source] : `${SOURCES[a.source]}, please check`);
 
+/** What a field shows. It follows changes made on the other device, but not late echoes of the person's own typing. */
+function useShown(value: string): [string, (next: string) => void] {
+  const [shown, setShown] = useState(value);
+  const [last, setLast] = useState(value);
+  const typed = useRef<string[]>([]);
+  if (value !== last) {
+    setLast(value);
+    const tidied = /^[\d.]+$/.test(value) && typed.current.some(t => t.replace(/[^\d.]/g, '') === value); // "90,000" is kept as 90000.
+    if (value === shown) typed.current = [];
+    else if (!tidied && !typed.current.includes(value)) { typed.current = []; setShown(value); }
+  }
+  return [shown, next => { typed.current = [...typed.current, next]; setShown(next); }];
+}
+
 function Input({ app, answer, disabled }: { app: Application; answer: Answer; disabled: boolean }) {
-  const [value, setValue] = useState(answer.value);
+  const [value, setValue] = useShown(answer.value);
   const id = `f-${keyOf(answer)}`;
   const save = (next: string): void => { setValue(next); void api.edit(app.id, keyOf(answer), next); };
   const mark = !answer.sure || answer.open ? 'needs' : '';
@@ -24,13 +38,13 @@ function Input({ app, answer, disabled }: { app: Application; answer: Answer; di
 }
 
 function Agreement({ app, answer, disabled }: { app: Application; answer: Answer; disabled: boolean }) {
-  const [on, setOn] = useState(answer.value === 'Yes');
+  const [value, setValue] = useShown(answer.value);
   return (
     <div className="question" style={{ padding: '16px 18px', gap: 10 }}>
       <div className="strong">{answer.label}</div>
       {answer.text && answer.text !== answer.label && <div className="legal" tabIndex={0}>{answer.text}</div>}
       {answer.type === 'checkbox'
-        ? <label className="check"><input type="checkbox" disabled={disabled} checked={on} onChange={e => { setOn(e.target.checked); void api.edit(app.id, keyOf(answer), e.target.checked ? 'Yes' : ''); }} />I've read this and agree{answer.required ? '' : ' (optional)'}</label>
+        ? <label className="check"><input type="checkbox" disabled={disabled} checked={value === 'Yes'} onChange={e => { const next = e.target.checked ? 'Yes' : ''; setValue(next); void api.edit(app.id, keyOf(answer), next); }} />I've read this and agree{answer.required ? '' : ' (optional)'}</label>
         : <Input app={app} answer={answer} disabled={disabled} />}
     </div>
   );
@@ -48,7 +62,7 @@ export function Review({ app, disabled }: { app: Application; disabled: boolean 
         <div className="answer" key={keyOf(a)}><label htmlFor={`f-${keyOf(a)}`}>{a.label}</label><Input app={app} answer={a} disabled={disabled} /><span className="small">{sourceOf(a)}</span></div>
       ))}
         <div className="answer"><span className="name">Files</span><span className="row" style={{ gap: '4px 18px', gridColumn: 'span 2' }}>
-          {app.resumeName && <button className="link" onClick={() => void api.openResume()}>{app.resumeName}</button>}{letter && <button className="link" onClick={() => void api.openLetter(app.id)}>Cover letter (PDF)</button>}{otherFiles.map(a => <span key={keyOf(a)}>{a.label}: {a.value || 'nothing attached'}</span>)}</span></div>
+          {app.resumeName && (onPhone() ? <span>{app.resumeName}</span> : <button className="link" onClick={() => void api.openResume()}>{app.resumeName}</button>)}{letter && !onPhone() && <button className="link" onClick={() => void api.openLetter(app.id)}>Cover letter (PDF)</button>}{otherFiles.map(a => <span key={keyOf(a)}>{a.label}: {a.value || 'nothing attached'}</span>)}</span></div>
       </div>}
       {agreements.length > 0 && <section className="stack" style={{ gap: 12 }}><div><h3>Only you can agree to these</h3><p className="meta">I never tick these for you, and I don't save them for next time.</p></div>{agreements.map(a => <Agreement key={keyOf(a)} app={app} answer={a} disabled={disabled} />)}</section>}
     </>

@@ -8,7 +8,7 @@
 <meta property="og:type" content="website">
 <meta property="og:title" content="Privacy: what AppAIed stores and who sees it">
 <meta property="og:description" content="What stays on your computer, what Claude reads and what job sites get when you use AppAIed.">
-<meta property="og:image" content="https://anudeeps28.github.io/appaied/share.jpg">
+<meta property="og:image" content="https://appaied.pages.dev/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.png" type="image/png">
 <meta name="theme-color" content="#f1f5f3">
@@ -29,6 +29,7 @@
     <nav class="nav__links" aria-label="Main">
       <div class="nav__item"><a class="nav__link" href="index.html#how">Steps</a></div>
       <div class="nav__item"><a class="nav__link" href="index.html#jobs">Jobs</a></div>
+      <div class="nav__item"><a class="nav__link" href="index.html#phone">Phone</a></div>
       <div class="nav__item"><a class="nav__link" href="index.html#data">Privacy</a></div>
       <div class="nav__item"><a class="nav__link" href="index.html#faq">Questions</a></div>
       <div class="nav__item"><a class="nav__link" href="https://github.com/anudeeps28/appaied">GitHub</a></div>
@@ -41,7 +42,7 @@
 <main id="top">
   <div class="doc"><div class="wrap"><div class="doc__in">
     <h1>What AppAIed does with your data</h1>
-    <p>AppAIed runs on your computer. There is no AppAIed account and no AppAIed server, so your resume and answers are not sent to us.</p>
+    <p>AppAIed runs on your computer. There is no AppAIed account, and we don’t get your resume or answers.</p>
     <h2>What is stored on your computer</h2>
     <ul>
       <li>Your saved answers, your applications and the app’s other records. These are encrypted.</li>
@@ -53,12 +54,24 @@
     <h2>What job sites get</h2>
     <p>A job site gets what you submit. It can also see a form being filled in before you submit it. AppAIed sends an application only when you click Submit for it.</p>
     <p>LinkedIn and Indeed are off until you sign in to them, in the app’s own Chrome window. AppAIed never sees your password. It looks at the names of the cookies those sites set to tell that you are signed in, not at what is in them. Their rules don’t allow automated tools, so using them could limit your account. Filling in forms on them is untried on real jobs so far.</p>
+    <h2>If you connect your phone</h2>
+    <p>This is off until you scan the code. From then on:</p>
+    <ul>
+      <li>Your phone shows your jobs, applications and answers. It never gets your resume file or a password.</li>
+      <li>Messages between your phone and your computer pass through a mailbox that we run at Cloudflare. They are locked with a code that only your phone and your computer have, so neither we nor Cloudflare can read them.</li>
+      <li>Cloudflare can see your internet address, and when and how much is sent. We keep no logs of it.</li>
+      <li>What you tap while your computer is off waits in the mailbox, locked, for up to a day. A connection nobody uses is deleted after 60 days.</li>
+      <li>Notifications go from your computer through the service of your phone or browser maker, such as Google or Apple. They are locked too.</li>
+      <li>Your phone keeps its code and a copy of the last screens, answers included, so it opens quickly. Anyone who can unlock your phone can see them.</li>
+    </ul>
+    <p>Choose Disconnect in the app to stop a phone at once. It deletes its copy the next time it opens AppAIed with a connection.</p>
+    <p>The page on your phone comes from us as well, so you rely on us to serve the right one, as with any website. Its code is open.</p>
     <h2>Updates</h2>
     <p>The app asks GitHub every hour whether there is a new version, and downloads it. GitHub sees your internet address, as it does with any download. The app sends nothing about you or your applications.</p>
     <h2>Problem reports</h2>
     <p>Report a problem saves a file on your computer. It does not contain your answers. Nobody gets it unless you send it. GitHub issues are public, so look through the file before you post it.</p>
     <h2>This website</h2>
-    <p>These pages have no analytics and set no cookies. The site and the downloads are hosted by GitHub, which handles the requests your browser makes to it.</p>
+    <p>These pages have no analytics and set no cookies. The site is hosted by Cloudflare and the downloads by GitHub. Each handles the requests your browser makes to it.</p>
     <h2>Questions</h2>
     <p>The code is open, so you can check all of this. Read it or ask on <a class="text-link" href="https://github.com/anudeeps28/appaied">GitHub</a>.</p>
   </div></div></div>

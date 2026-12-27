@@ -43,7 +43,7 @@ export function scanPage(): RawScan {
     return clean(copy.textContent);
   };
   const isPrompt = (s: string): boolean => /^(select|choose|please select|pick)\b.{0,20}$/i.test(s);
-  const FIELD = 'input:not([aria-hidden=true]):not([type=hidden]):not([type=submit]):not([type=button]):not([type=image]):not([type=reset]),select,textarea,[role=combobox]:not(input),button[aria-haspopup=listbox]';
+  const FIELD = 'input:not([aria-hidden=true]):not([type=hidden]):not([type=submit]):not([type=button]):not([type=image]):not([type=reset]),select,textarea,[role=combobox]:not(input),button[aria-haspopup=listbox],[role=group]>button[aria-pressed]';
 
   const labelOf = (el: Element): string => {
     const input = el as HTMLInputElement;
@@ -87,6 +87,15 @@ export function scanPage(): RawScan {
     }
     return text.slice(0, 6000);
   };
+  // Some sites draw the star with their styles, so it isn't in the label's words.
+  const starDrawn = (members: Element[]): boolean => {
+    let box = members[0]!.parentElement;
+    for (let i = 0; box && i < 5; i += 1, box = box.parentElement) {
+      if ([...box.querySelectorAll(FIELD)].some(f => !members.includes(f) && visible(f))) return false;
+      if ([...box.querySelectorAll('label,legend')].some(l => /[*✱]/.test(getComputedStyle(l, '::after').content + getComputedStyle(l, '::before').content))) return true;
+    }
+    return false;
+  };
   const requiredOf = (el: Element, label: string): boolean =>
     (el as HTMLInputElement).required || el.getAttribute('aria-required') === 'true'
     || el.closest('fieldset,[role=group],[role=radiogroup]')?.getAttribute('aria-required') === 'true'
@@ -110,6 +119,18 @@ export function scanPage(): RawScan {
     if (kind === 'password') { password ||= visible(el); continue; }
     if (kind === 'search' || input.disabled || el.closest('[aria-hidden=true],nav,footer,header[role=banner],[role=search]')) continue;
 
+    if (el.matches('[role=group]>button[aria-pressed]')) {
+      const members = [...el.parentElement!.children].filter(b => b.matches('button[aria-pressed]') && visible(b));
+      members.forEach(m => seen.add(m));
+      const options = members.map(m => clean(m.textContent));
+      if (!options.some(o => /^yes\b/i.test(o)) || !options.some(o => /^no\b/i.test(o))) continue; // Other buttons that stay pressed, such as Bold, are not questions.
+      const label = groupLabel(el, members);
+      fields.push({
+        handle: members.map(mark).join(','), label: tidy(label), type: 'radio', required: requiredOf(el, label) || starDrawn(members), options,
+        current: members.flatMap((m, i) => (m.getAttribute('aria-pressed') === 'true' ? [options[i]!] : [])).join('\n'), context: contextOf(el),
+      });
+      continue;
+    }
     if (kind === 'radio' || kind === 'checkbox') {
       const group = input.closest('fieldset,[role=group],[role=radiogroup]');
       const members = all.filter(o => (o as HTMLInputElement).type === kind && !(o as HTMLInputElement).disabled
@@ -123,13 +144,13 @@ export function scanPage(): RawScan {
       const chosen = members.flatMap((m, i) => ((m as HTMLInputElement).checked ? [single ? 'Yes' : options[i]!] : []));
       fields.push({
         handle: members.map(mark).join(','), label: tidy(label), type: kind === 'radio' ? 'radio' : single ? 'checkbox' : 'checkboxes',
-        required: members.some(m => requiredOf(m, label)), options, current: chosen.join('\n'), context: contextOf(el),
+        required: members.some(m => requiredOf(m, label)) || starDrawn(members), options, current: chosen.join('\n'), context: contextOf(el),
       });
       continue;
     }
 
     const label = labelOf(el);
-    const required = requiredOf(el, label);
+    const required = requiredOf(el, label) || starDrawn([el]);
     if (kind === 'file') {
       const box = el.closest('[class*=file],[class*=upload],[role=group],fieldset,.field') ?? el.parentElement;
       const name = clean(`${byIds(box?.getAttribute('aria-labelledby') ?? null)} ${label} ${input.id} ${input.name}`);
@@ -160,7 +181,7 @@ export function scanPage(): RawScan {
   }
 
   const buttons = [...root.querySelectorAll('button,input[type=submit],input[type=button],a[role=button],a[href]')]
-    .filter(b => visible(b) && !b.closest('nav,footer,[role=search]') && !(b as HTMLButtonElement).disabled && b.getAttribute('aria-disabled') !== 'true')
+    .filter(b => visible(b) && !b.matches('[role=group]>button[aria-pressed]') && !b.closest('nav,footer,[role=search]') && !(b as HTMLButtonElement).disabled && b.getAttribute('aria-disabled') !== 'true')
     .map(b => ({ el: b, text: clean((b as HTMLElement).innerText) || clean((b as HTMLInputElement).value) || clean(b.getAttribute('aria-label')) }))
     .filter(b => b.text !== '' && b.text.length < 60)
     .map(b => {

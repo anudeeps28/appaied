@@ -41,6 +41,9 @@ function problemFrom(text: string): Problem {
   return new Problem('ai_failed', "Claude didn't give me an answer I could use. Try again in a moment.");
 }
 
+/** Claude Code reads "@" and a path as "attach this file". Text from a job page must never do that. Email addresses stay as they are. */
+export const noFiles = (text: string): string => text.replace(/(?<![\p{L}\p{N}._%+-])@(?=\S)/gu, '@ ');
+
 export function createAi(options: { workDir: string; log: Log; claudePath?: string }): Ai {
   mkdirSync(options.workDir, { recursive: true });
   let path: string | null = null;
@@ -134,10 +137,12 @@ export function createAi(options: { workDir: string; log: Log; claudePath?: stri
       '--setting-sources', '', '--tools', '', '--system-prompt', system, '--json-schema', JSON.stringify(jsonSchema),
       ...(tools.length ? ['--allowedTools', tools.join(',')] : ['--strict-mcp-config']),
     ];
-    const { code, stdout, stderr } = await start(await requirePath(), args, prompt, tools.length > 0);
+    const { code, stdout, stderr } = await start(await requirePath(), args, noFiles(prompt), tools.length > 0);
+    let answered = false;
     try {
       const reply = resultShape.parse(JSON.parse(stdout));
       if (code === 0 && !reply.is_error) {
+        answered = true;
         const data = schema.parse(reply.structured_output ?? JSON.parse(reply.result ?? ''));
         if (status.state !== 'ready') void check();
         return data;
@@ -145,7 +150,8 @@ export function createAi(options: { workDir: string; log: Log; claudePath?: stri
     } catch (error) {
       options.log.write({ step: 'ai_reply', error });
     }
-    const problem = problemFrom(`${stderr}\n${stdout.slice(0, 4000)}`);
+    // An answer that can't be used says nothing about the sign-in, even when it has "sign in" in it.
+    const problem = problemFrom(answered ? '' : `${stderr}\n${stdout.slice(0, 4000)}`);
     options.log.write({ step: 'ai_ask', note: `exit ${code}, ${problem.code}` });
     if (problem.code === 'ai_limit') setStatus({ state: 'limit', detail: 'Plan limit reached' });
     if (problem.code === 'ai_signed_out') setStatus({ state: 'sign_in', detail: 'Sign in needed' });

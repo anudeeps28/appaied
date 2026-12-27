@@ -1,0 +1,7 @@
+{
+  // The page people open on their phone: https://appaied-phone.pages.dev. The mailbox sits behind it and has no address of its own.
+  "name": "appaied-phone",
+  "pages_build_output_dir": "../../out/phone",
+  "compatibility_date": "2026-12-01",
+  "services": [{ "binding": "MAILBOX", "service": "appaied-phone" }]
+}

@@ -2,7 +2,7 @@
 
 Finds jobs, fills in the forms, and sends nothing until you say so. A free, open source desktop app for Mac and Windows.
 
-**[Download](https://anudeeps28.github.io/appaied/)** · [All versions](https://github.com/anudeeps28/appaied/releases)
+**[Download](https://appaied.pages.dev/)** · [All versions](https://github.com/anudeeps28/appaied/releases)
 
 You upload a resume and say what work you want. AppAIed looks for jobs, prepares each application in its own Chrome window, and puts it in your inbox. You check the answers and press submit there. It never guesses legal, salary or personal questions: it asks you once and remembers.
 
@@ -45,9 +45,19 @@ LinkedIn's and Indeed's rules don't allow automation, and they may restrict an a
 
 This is an early version. Check every answer before you submit.
 
+## On your phone
+
+In the app, choose **My phone**, then **Connect your phone**, and scan the code with your phone's camera. A web page opens with the same inbox, jobs and applications, and there is nothing to install. You can say yes to jobs, answer questions and submit from anywhere, and get a notification when something needs you.
+
+Your computer still does the work, so leave it on, plugged in, online and with AppAIed open. What you tap while it's off waits for up to a day. First setup, signing in to job sites and "are you human" checks stay on the computer.
+
+Tried on an Android phone. iPhones need iOS 16.4 or later and the page added to the Home Screen for notifications; that hasn't been tried on a real one yet.
+
 ## What it does with your data
 
-Your resume, answers and applications stay on your computer, and there is no AppAIed server. The app's own records are encrypted; the resume and cover letter files are normal files. Claude reads your resume, answers and the job page to prepare answers, through your own Claude account. Job sites get what you submit, and they can see a form being filled in before you submit it.
+Your resume, answers and applications stay on your computer. The app's own records are encrypted; the resume and cover letter files are normal files. Claude reads your resume, answers and the job page to prepare answers, through your own Claude account. Job sites get what you submit, and they can see a form being filled in before you submit it.
+
+If you connect a phone, it shows your jobs, applications and answers. The messages pass through a small mailbox at Cloudflare ([relay/](relay/README.md)), locked with a code only your phone and computer have. [More on privacy](https://appaied.pages.dev/privacy).
 
 If something goes wrong, **Report a problem** saves a file that lists sites, steps and question names, not your answers.
 
